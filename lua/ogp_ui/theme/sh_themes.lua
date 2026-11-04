@@ -1,0 +1,202 @@
+-- Themes: a name and a value for some or all tokens. A theme can be built on another one and only change what differs.
+-- The server picks the theme every player sees (see the configuration), so a server can make every interface of every
+-- addon that uses OGP UI look the same, for instance like a terminal.
+--
+--   OGP.UI.Themes.Register("scp", {
+--       name = "SCP terminal",
+--       base = "terminal",                       -- optional: start from another theme
+--       tokens = { accent = Color(255, 160, 0), radius = 0 },
+--       paint = { Button = function(panel, w, h, state) ... return true end },   -- optional: draw a kind of control yourself
+--   })
+--
+-- A painter draws the background of one kind of control (Button, Window, Checkbox...) and returns true; without one, or when
+-- it does not return true, the component draws itself with the tokens. Painters are only called on the client.
+
+OGP.UI = OGP.UI or {}
+OGP.UI.Themes = OGP.UI.Themes or {}
+local Themes = OGP.UI.Themes
+local Tokens = OGP.UI.Tokens
+
+Themes._themes = Themes._themes or {}
+local cache = {}
+local cacheVersion = -1
+
+local ID_PATTERN = "^[a-z][a-z0-9_]*$"
+local MAX_DEPTH = 10
+
+function Themes.Register(id, def)
+    if type(id) ~= "string" or not string.match(id, ID_PATTERN) then
+        error("OGP.UI.Themes.Register: invalid theme id '" .. tostring(id) .. "' (lowercase letters, digits, underscores)", 2)
+    end
+    if type(def) ~= "table" then error("OGP.UI.Themes.Register('" .. id .. "'): expected a definition table", 2) end
+    if def.base ~= nil and not Themes._themes[def.base] then
+        error("OGP.UI.Themes.Register('" .. id .. "'): the base theme '" .. tostring(def.base) .. "' is not registered", 2)
+    end
+    if def.base == id then error("OGP.UI.Themes.Register('" .. id .. "'): a theme can not be its own base", 2) end
+
+    local tokens = {}
+    for name, value in pairs(def.tokens or {}) do
+        local kind = Tokens.Kind(name)
+        if not kind then
+            error("OGP.UI.Themes.Register('" .. id .. "'): unknown token '" .. tostring(name) .. "' (define it with OGP.UI.Tokens.Define first)", 2)
+        end
+        local ok, checked = Tokens.Check(kind, value)
+        if not ok then error("OGP.UI.Themes.Register('" .. id .. "'): token '" .. name .. "': " .. checked, 2) end
+        tokens[name] = checked
+    end
+
+    local paint = {}
+    for kind, painter in pairs(def.paint or {}) do
+        if type(kind) ~= "string" or type(painter) ~= "function" then
+            error("OGP.UI.Themes.Register('" .. id .. "'): paint expects a function for each kind of control", 2)
+        end
+        paint[kind] = painter
+    end
+
+    Themes._themes[id] = {
+        paint = paint,
+        id = id,
+        name = type(def.name) == "string" and def.name or id,
+        description = type(def.description) == "string" and def.description or "",
+        base = def.base,
+        tokens = tokens,
+    }
+    cache = {}
+    hook.Run("OGPUI.ThemeRegistered", id)
+end
+
+-- Adds or replaces the painter of one kind of control in a registered theme (for the client side of a shared theme).
+function Themes.SetPaint(id, kind, painter)
+    local theme = Themes._themes[id]
+    if not theme then error("OGP.UI.Themes.SetPaint: the theme '" .. tostring(id) .. "' is not registered", 2) end
+    if type(painter) ~= "function" then error("OGP.UI.Themes.SetPaint: expected a function", 2) end
+    theme.paint[kind] = painter
+end
+
+-- The painter of a kind of control in a theme: its own, else its base's. nil if there is none.
+function Themes.GetPainter(id, kind)
+    local theme, depth = Themes._themes[id], 0
+    while theme and depth < MAX_DEPTH do
+        if theme.paint[kind] then return theme.paint[kind] end
+        theme, depth = theme.base and Themes._themes[theme.base] or nil, depth + 1
+    end
+    return nil
+end
+
+function Themes.Exists(id) return Themes._themes[id] ~= nil end
+
+-- { id, name, description, base } or nil.
+function Themes.Get(id)
+    local t = Themes._themes[id]
+    return t and { id = t.id, name = t.name, description = t.description, base = t.base } or nil
+end
+
+-- Every theme, sorted by name.
+function Themes.List()
+    local list = {}
+    for _, t in pairs(Themes._themes) do list[#list + 1] = Themes.Get(t.id) end
+    table.sort(list, function(a, b) return a.name < b.name end)
+    return list
+end
+
+-- Every token with its value in this theme: the theme's own, else its base's, else the token's default.
+-- The table is kept and shared: read it, do not change it.
+function Themes.Resolve(id)
+    if cacheVersion ~= Tokens._version then cache, cacheVersion = {}, Tokens._version end
+    if cache[id] then return cache[id] end
+    local theme = Themes._themes[id]
+    if not theme then return nil end
+
+    local chain, current, depth = {}, theme, 0
+    while current do
+        depth = depth + 1
+        if depth > MAX_DEPTH then error("the theme '" .. id .. "' has too many bases, or a base loop", 2) end
+        table.insert(chain, 1, current)
+        current = current.base and Themes._themes[current.base] or nil
+    end
+
+    local resolved, given = {}, {}
+    for _, name in ipairs(Tokens.Names()) do resolved[name] = Tokens.Default(name) end
+    for _, t in ipairs(chain) do
+        for name, value in pairs(t.tokens) do resolved[name], given[name] = value, true end
+    end
+    -- a token that follows another one takes its value when no theme of the chain gave it one; the one it follows can follow another one
+    local settled = {}
+    local function settle(name, steps)
+        if settled[name] or steps > 16 then return end
+        settled[name] = true
+        local follows = Tokens.Follows(name)
+        if follows and not given[name] then
+            settle(follows, steps + 1)
+            if resolved[follows] ~= nil then resolved[name] = resolved[follows] end
+        end
+    end
+    for _, name in ipairs(Tokens.Names()) do settle(name, 0) end
+    cache[id] = resolved
+    return resolved
+end
+
+-- The themes that come with OGP UI ----------------------------------------------------------------------------------
+
+local function rgb(r, g, b, a) return Color(r, g, b, a or 255) end
+
+-- The id of the theme everyone gets unless the server says otherwise.
+Themes.DEFAULT = "oignon"
+
+-- Oignon: sober dark grey with a blue accent. It is the default of every token, so any other theme only lists what differs.
+Themes.Register("oignon", { name = "Oignon", description = "Sober dark grey with a blue accent. The default theme.", tokens = {} })
+
+-- Garry's Mod: the game's own interface (Derma, Source 1). The values come from the game's own skin and its texture
+-- (lua/skins/default.lua, materials/gwenskin/GModDefault.png): grey windows with a lighter title bar and light text, light
+-- controls with dark text, square corners, Tahoma. On the client the controls are drawn with the skin itself (cl_gmod.lua);
+-- these values are for what the skin has no control for (a progress label, an overlay) and for a game that has no skin.
+Themes.Register("gmod", {
+    name = "Garry's Mod",
+    description = "The look of the game's own interface: grey windows, light controls, Tahoma.",
+    tokens = {
+        background = rgb(108, 111, 114), surface = rgb(227, 227, 227), surfaceAlt = rgb(120, 123, 125), border = rgb(50, 50, 50),
+        text = rgb(209, 209, 209), textMuted = rgb(209, 209, 209, 130), surfaceText = rgb(82, 82, 82),
+        accent = rgb(84, 178, 245), accentText = rgb(255, 255, 255),
+        hover = rgb(240, 240, 240), pressed = rgb(84, 178, 245), danger = rgb(255, 20, 20), success = rgb(25, 239, 61),
+        warning = rgb(255, 200, 100), overlay = rgb(55, 57, 61, 210), shadow = rgb(0, 0, 0, 100),
+        radius = 0, borderWidth = 1, padding = 5, gap = 4, controlHeight = 22, titleHeight = 24, handleSize = 5,
+        closeWidth = 31, closeInset = 4, titleInset = 8, controlInset = 8, checkGap = 9, scrollWidth = 15,
+        fontBody = "DermaDefault", fontTitle = "DermaDefault",
+        fontSmall = { name = "Tahoma", size = 11, weight = 500 },
+    },
+})
+
+Themes.Register("darkrp", {
+    name = "DarkRP",
+    description = "Dark blue-grey with a red accent.",
+    tokens = {
+        background = rgb(30, 30, 36), surface = rgb(45, 45, 54), surfaceAlt = rgb(60, 60, 70), border = rgb(16, 16, 20),
+        text = rgb(230, 230, 235), textMuted = rgb(150, 150, 165), accent = rgb(192, 57, 43), accentText = rgb(255, 255, 255),
+        hover = rgb(70, 70, 82), pressed = rgb(38, 38, 46), overlay = rgb(20, 20, 26, 190), radius = 3,
+    },
+})
+
+Themes.Register("light", {
+    name = "Light",
+    description = "Light grey and white.",
+    tokens = {
+        background = rgb(235, 235, 238), surface = rgb(250, 250, 252), surfaceAlt = rgb(222, 222, 228), border = rgb(170, 170, 182),
+        text = rgb(30, 30, 35), textMuted = rgb(110, 110, 122), accent = rgb(52, 120, 200), accentText = rgb(255, 255, 255),
+        hover = rgb(214, 214, 222), pressed = rgb(196, 196, 206), overlay = rgb(255, 255, 255, 205), shadow = rgb(0, 0, 0, 60),
+    },
+})
+
+Themes.Register("terminal", {
+    name = "Terminal",
+    description = "Green on black, square, in a monospace font.",
+    tokens = {
+        background = rgb(0, 12, 0), surface = rgb(0, 24, 0), surfaceAlt = rgb(0, 44, 0), border = rgb(0, 190, 0),
+        text = rgb(60, 255, 60), textMuted = rgb(0, 150, 0), accent = rgb(0, 255, 70), accentText = rgb(0, 12, 0),
+        hover = rgb(0, 62, 0), pressed = rgb(0, 96, 0), danger = rgb(255, 70, 40), success = rgb(60, 255, 60),
+        warning = rgb(255, 200, 0), overlay = rgb(0, 16, 0, 205), shadow = rgb(0, 0, 0, 0),
+        radius = 0, gap = 4, controlHeight = 24, titleHeight = 24, checkGap = 4,
+        fontBody = { name = "Courier New", size = 16, weight = 500 },
+        fontTitle = { name = "Courier New", size = 17, weight = 800 },
+        fontSmall = { name = "Courier New", size = 13, weight = 500 },
+    },
+})

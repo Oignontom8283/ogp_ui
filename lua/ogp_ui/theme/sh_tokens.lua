@@ -1,0 +1,115 @@
+-- Design tokens: the named values a theme gives (colors, sizes, fonts). Components never hold a color or a size of their
+-- own; they ask for a token, so the same component looks different in every theme.
+--
+-- A token has a name, a kind (color, number or font) and a default. Addons that write their own components can define
+-- their own tokens with Tokens.Define; every theme then gives them a value or falls back to the default.
+
+OGP.UI = OGP.UI or {}
+OGP.UI.Tokens = OGP.UI.Tokens or {}
+OGP.UI.Theme = OGP.UI.Theme or {}
+local Tokens = OGP.UI.Tokens
+
+Tokens._defs = Tokens._defs or {}
+Tokens._version = Tokens._version or 0 -- changes whenever a token is defined, so that what depends on the tokens can tell
+
+local NAME_PATTERN = "^[a-z][A-Za-z0-9]*$"
+
+-- Is the value right for the kind? Returns true and the value to keep, or false and a message.
+--   color  { r, g, b [, a] } with values from 0 to 255          font  { name = "Tahoma", size = 15 [, weight, italic, antialias] },
+--                                                                      or the name of a font the game already has ("DermaDefault")
+--   number any finite number
+function Tokens.Check(kind, value)
+    if kind == "number" then
+        if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false, "expected a number" end
+        return true, value
+    elseif kind == "color" then
+        if type(value) ~= "table" then return false, "expected a color such as Color(255, 255, 255)" end
+        for _, channel in ipairs({ "r", "g", "b" }) do
+            local v = value[channel]
+            if type(v) ~= "number" or v < 0 or v > 255 then return false, "a color needs r, g and b from 0 to 255" end
+        end
+        local a = value.a == nil and 255 or value.a
+        if type(a) ~= "number" or a < 0 or a > 255 then return false, "the alpha of a color goes from 0 to 255" end
+        return true, Color(math.floor(value.r), math.floor(value.g), math.floor(value.b), math.floor(a))
+    elseif kind == "font" then
+        if type(value) == "string" and value ~= "" then return true, value end
+        if type(value) ~= "table" or type(value.name) ~= "string" or value.name == "" then return false, "a font needs a name, such as { name = \"Tahoma\", size = 15 }" end
+        if type(value.size) ~= "number" or value.size < 6 or value.size > 120 then return false, "the size of a font goes from 6 to 120" end
+        local weight = value.weight == nil and 500 or value.weight
+        if type(weight) ~= "number" or weight < 100 or weight > 1000 then return false, "the weight of a font goes from 100 to 1000" end
+        return true, {
+            name = value.name, size = math.floor(value.size), weight = math.floor(weight),
+            italic = value.italic == true, antialias = value.antialias ~= false,
+        }
+    end
+    return false, "unknown kind of token '" .. tostring(kind) .. "'"
+end
+
+-- Defines a token. Defining it again replaces it. `follows` names another token of the same kind: a theme that does not
+-- give this one gets that one's value (instead of the default).
+function Tokens.Define(name, kind, default, description, follows)
+    if type(name) ~= "string" or not string.match(name, NAME_PATTERN) then
+        error("OGP.UI.Tokens.Define: invalid token name '" .. tostring(name) .. "' (letters and digits, starting with a lowercase letter)", 2)
+    end
+    local ok, value = Tokens.Check(kind, default)
+    if not ok then error("OGP.UI.Tokens.Define('" .. name .. "'): the default " .. value, 2) end
+    Tokens._version = Tokens._version + 1
+    Tokens._defs[name] = { name = name, kind = kind, default = value, follows = follows, description = type(description) == "string" and description or "" }
+    hook.Run("OGPUI.TokenDefined", name)
+end
+
+function Tokens.Exists(name) return Tokens._defs[name] ~= nil end
+function Tokens.Kind(name) local d = Tokens._defs[name]; return d and d.kind end
+function Tokens.Default(name) local d = Tokens._defs[name]; return d and d.default end
+function Tokens.Follows(name) local d = Tokens._defs[name]; return d and d.follows end
+
+-- Every token name, sorted.
+function Tokens.Names()
+    local names = {}
+    for name in pairs(Tokens._defs) do names[#names + 1] = name end
+    table.sort(names)
+    return names
+end
+
+-- The tokens every theme can set ----------------------------------------------------------------------------------
+
+local function rgb(r, g, b, a) return Color(r, g, b, a or 255) end
+
+-- Colors
+Tokens.Define("background", "color", rgb(45, 45, 45), "Behind everything: the body of a window")
+Tokens.Define("surface", "color", rgb(60, 60, 60), "Controls: buttons, fields, lists")
+Tokens.Define("surfaceAlt", "color", rgb(75, 75, 75), "Title bars and secondary surfaces")
+Tokens.Define("border", "color", rgb(25, 25, 25), "Outlines")
+Tokens.Define("text", "color", rgb(235, 235, 235), "Normal text")
+Tokens.Define("surfaceText", "color", rgb(235, 235, 235), "Text on controls (buttons, fields, lists): the text color unless the theme says otherwise", "text")
+Tokens.Define("textMuted", "color", rgb(160, 160, 160), "Secondary text and disabled controls")
+Tokens.Define("accent", "color", rgb(66, 139, 202), "Highlights: the filled part of a slider, the focus, the main button")
+Tokens.Define("accentText", "color", rgb(255, 255, 255), "Text on top of the accent color")
+Tokens.Define("hover", "color", rgb(88, 88, 88), "A control under the mouse")
+Tokens.Define("pressed", "color", rgb(48, 48, 48), "A control being pressed")
+Tokens.Define("danger", "color", rgb(217, 83, 79), "Warnings and destructive actions")
+Tokens.Define("success", "color", rgb(92, 184, 92), "Good news")
+Tokens.Define("warning", "color", rgb(240, 173, 78), "Cautions")
+Tokens.Define("overlay", "color", rgb(0, 0, 0, 140), "The background of overlays drawn over the game")
+Tokens.Define("shadow", "color", rgb(0, 0, 0, 110), "The shadow under windows")
+Tokens.Define("editFrame", "color", rgb(0, 0, 0, 0), "A thin outline around an overlay while it can be moved (invisible by default)")
+
+-- Sizes, in pixels
+Tokens.Define("radius", "number", 4, "How round the corners are")
+Tokens.Define("borderWidth", "number", 1, "The thickness of outlines")
+Tokens.Define("padding", "number", 8, "Space inside windows and panels")
+Tokens.Define("gap", "number", 6, "Space between neighbours")
+Tokens.Define("controlHeight", "number", 26, "The height of a button, a field, a row")
+Tokens.Define("titleHeight", "number", 28, "The height of a window's title bar")
+Tokens.Define("handleSize", "number", 8, "The width of the edge you grab to resize")
+Tokens.Define("closeWidth", "number", 0, "The width of a window's close button (0: as wide as the title bar is high)")
+Tokens.Define("closeInset", "number", 0, "The space between a window's close button and its right edge")
+Tokens.Define("titleInset", "number", 8, "The space between the left edge of a window and its title")
+Tokens.Define("controlInset", "number", 8, "The space between the edge of a control and its text")
+Tokens.Define("checkGap", "number", 6, "The space between a checkbox and its text")
+Tokens.Define("scrollWidth", "number", 8, "The width of a scroll bar")
+
+-- Fonts
+Tokens.Define("fontBody", "font", { name = "Tahoma", size = 15, weight = 500 }, "Normal text")
+Tokens.Define("fontTitle", "font", { name = "Tahoma", size = 17, weight = 700 }, "Window titles")
+Tokens.Define("fontSmall", "font", { name = "Tahoma", size = 12, weight = 500 }, "Small print")
