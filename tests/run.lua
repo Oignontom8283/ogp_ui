@@ -14,6 +14,11 @@ local suites = {
     "theme/test_themes",
     "geometry/test_geometry",
     "layout/test_layout",
+    "components/test_components",
+    "components/test_keybinder",
+    "windows/test_windows",
+    "overlays/test_overlays",
+    "mouse/test_mouse",
 }
 
 for _, name in ipairs(suites) do
