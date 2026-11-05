@@ -25,6 +25,7 @@ local FOLDER = "ogp_ui/"
 
 -- Load order: a module can use the ones above it.
 local MODULES = {
+    "debug",
     "prefs",
     "theme",
     "geometry",
