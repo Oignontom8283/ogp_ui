@@ -24,6 +24,8 @@
 --   text (the first string in the braces)   grow   size = {w, h}   visible   enabled   color   font   style   id
 --   on_click / on_change / on_submit...     callbacks, called with the values (on_change(value)), without the panel
 --   on_mount(panel)                         called with the real panel once it is made
+--   sound_click = "buttons/button14.wav"    the sound of an event (click, hover, toggle, select, tab, drop, open, close, error);
+--                                           false is no sound; or sounds = { click = ..., hover = ... }
 -- Containers (VBox, HBox, Grid, Box, Fill): gap, padding, align, justify, columns, row_height, direction, layout,
 -- background, border.
 
@@ -114,14 +116,14 @@ local function choose(panel, value)
 end
 
 UI.Declare("Label",     { text = true, bind = { prop = "Text" } })
-UI.Declare("Button",    { text = true })
+UI.Declare("Button",    { text = true, alias = { tone = "Style" } })
 UI.Declare("Checkbox",  { text = true, bind = { prop = "Checked", event = "OnChange", set = silent("SetChecked") } })
 UI.Declare("Slider",    { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
 UI.Declare("Select",    { component = "Dropdown", bind = { prop = "Value", event = "OnChange", set = choose, tolerant = true } })
 UI.Declare("Input",     { component = "TextEntry", bind = { prop = "Value", event = "OnTextChanged",
     set = function(panel, value) if panel:GetValue() ~= value then panel:SetValue(value) end end },
     alias = { on_change = "OnTextChanged" } })
-UI.Declare("Progress",  { bind = { prop = "Value" } })
+UI.Declare("Progress",  { bind = { prop = "Value" }, alias = { tone = "ColorToken" } })
 UI.Declare("Separator", {})
 UI.Declare("KeyBinder", { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
 UI.Declare("Radio",     { bind = { prop = "Value", event = "OnChange", set = choose, tolerant = true } })
@@ -131,6 +133,7 @@ UI.Declare("Slot",      { component = "ItemSlot" })
 UI.Declare("Tabs",      { container = "tabs", bind = { prop = "Selected", event = "OnChange", set = silent("SetSelected") } })
 UI.Declare("Tab",       { component = "Panel", container = "stack", text = true })
 UI.Declare("Collapsible", { text = true, container = "stack", into = "content" })
+UI.Declare("ListItem",  { text = true, bind = { prop = "Selected", event = "OnChange", set = silent("SetSelected") } })
 UI.Declare("Scroll",    { container = "scroll" })
 UI.Declare("Box",       { component = "Panel", container = "stack" })
 UI.Declare("VBox",      { component = "Panel", container = "stack", direction = "vertical" })
@@ -213,11 +216,17 @@ function mount(node, parent, ctx)
     end
 
     if node.text ~= nil then put("text", node.text) end
+    local sounds
     for key, value in pairs(node.props) do
-        if not OWN[key] and not (def.container and (LAYOUT_KEYS[key] or key == "layout")) then
+        local event = string.match(key, "^sound_(%l+)$")
+        if event then
+            sounds = sounds or {}
+            sounds[event] = value
+        elseif not OWN[key] and not (def.container and (LAYOUT_KEYS[key] or key == "layout")) then
             put(key, value)
         end
     end
+    if sounds then props.Sounds = sounds end
     if node.props.min ~= nil or node.props.max ~= nil then
         props.Range = { node.props.min or 0, node.props.max or 1 }
     end
@@ -302,9 +311,22 @@ local function giveTheme(panel, theme)
     end
 end
 
+-- The sounds a surface was given: sounds = { click = ... } and sound_click = ... (see the top of this file).
+local function giveSounds(panel, props)
+    local sounds = props.sounds
+    for key, value in pairs(props) do
+        local event = string.match(key, "^sound_(%l+)$")
+        if event then
+            sounds = sounds or {}
+            sounds[event] = value
+        end
+    end
+    if sounds then panel:SetSounds(sounds) end
+end
+
 -- For the surfaces (cl_surfaces.lua).
 UI._declare = {
-    giveTheme = giveTheme,
+    giveTheme = giveTheme, giveSounds = giveSounds,
     collect = collect, mountChildren = mountChildren, newContext = newContext,
     refresh = function(ctx) for _, list in ipairs(ctx.lists) do if IsValid(list) then list:Refresh() end end end,
 }

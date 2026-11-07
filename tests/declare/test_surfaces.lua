@@ -266,6 +266,281 @@ return function(T, Mock, root, coreRoot)
         T.raises(function() UI.World{ id = "demo.bad", at = function() end } end, "size")
     end)
 
+    -- A world surface the player points at -------------------------------------------------------------------------------------
+
+    -- A surface lying on the ground at the origin, 200 x 100 pixels at 0.1 unit a pixel (20 x 10 units): the player looks down at it.
+    -- The x of the surface goes along the world's X, its y along the world's -Y.
+    local function lookAt(env, x, y, height)
+        local me = env.LocalPlayer()
+        me.eyePos = env.Vector(x * 0.1, -y * 0.1, height or 30)
+        me.aim = env.Vector(0, 0, -1)
+    end
+
+    local function floorSurface(UI, env, props, ...)
+        local def = { id = "demo.floor", at = function() return env.Vector(0, 0, 0), env.Angle(0, 0, 0) end, size = { 200, 100 },
+            scale = 0.1, interact = true }
+        for k, v in pairs(props or {}) do def[k] = v end
+        for i, child in ipairs({ ... }) do def[i] = child end
+        return UI.World(def)
+    end
+
+    local function frame(env) env.hook.Run("PostDrawTranslucentRenderables", false, false) end
+
+    T.test("the player points at a world surface: a cursor follows the aim, and only while it is on the surface and near", function()
+        local _, client, UI, env = setup()
+        local world = floorSurface(UI, env, nil, UI.Label{ "x" })
+        lookAt(env, 50, 20)
+        frame(env)
+        local x, y = world:GetCursor()
+        T.truthy(math.abs(x - 50) < 1e-6 and math.abs(y - 20) < 1e-6, "where the aim meets the surface, in its pixels")
+        T.truthy(world:IsAimed())
+
+        lookAt(env, 250, 20)
+        frame(env)
+        T.falsy(world:IsAimed(), "beside it")
+        lookAt(env, 50, 20, 300)
+        frame(env)
+        T.falsy(world:IsAimed(), "too far (reach 150 units)")
+
+        lookAt(env, 50, 20)
+        env.LocalPlayer().aim = env.Vector(0, 0, 1)
+        frame(env)
+        T.falsy(world:IsAimed(), "looking away")
+        env.LocalPlayer().eyePos = env.Vector(5, -2, -30)
+        env.LocalPlayer().aim = env.Vector(0, 0, 1)
+        frame(env)
+        T.falsy(world:IsAimed(), "from behind it")
+
+        lookAt(env, 50, 20)
+        env.LocalPlayer().aim = env.Vector(0, 0, -1)
+        client:ClearDrawn()
+        frame(env)
+        local dot = false
+        for _, d in ipairs(client.drawn) do
+            if d[1] == "box" and d[4] == 10 and d[5] == 10 and math.abs(d[2] + 5 - 50) < 1 and math.abs(d[3] + 5 - 20) < 1 then dot = true end
+        end
+        T.truthy(dot, "a dot is drawn at the cursor")
+    end)
+
+    T.test("a surface that does not ask for interaction has no cursor", function()
+        local _, client, UI, env = setup()
+        local world = floorSurface(UI, env, { interact = false }, UI.Label{ "x" })
+        lookAt(env, 50, 20)
+        frame(env)
+        T.falsy(world:IsAimed())
+        T.eq(world:GetCursor(), nil)
+    end)
+
+    T.test("a button on a world surface is pressed with the use key while the cursor is on it, and not elsewhere", function()
+        local _, client, UI, env = setup()
+        local clicks = 0
+        local world = floorSurface(UI, env, nil, UI.VBox{ UI.Button{ "Go", id = "b", size = { 60, 30 }, on_click = function() clicks = clicks + 1 end } })
+        env._vguiFlush()
+        local button = world:Find("b")
+        local bx, by = button:GetPos()
+        local me = env.LocalPlayer()
+        local function useKey()
+            env.hook.Run("KeyPress", me, env.IN_USE)
+            env.hook.Run("KeyRelease", me, env.IN_USE)
+        end
+
+        lookAt(env, bx + 10, by + 10)
+        frame(env)
+        T.truthy(button:IsOver(), "the cursor is over the button")
+        useKey()
+        T.eq(clicks, 1)
+
+        lookAt(env, 190, 90)
+        frame(env)
+        T.falsy(button:IsOver())
+        useKey()
+        T.eq(clicks, 1, "the cursor is not on the button: nothing")
+
+        lookAt(env, bx + 10, by + 10)
+        frame(env)
+        env.hook.Run("KeyPress", me, env.IN_USE)
+        lookAt(env, 190, 90)
+        frame(env)
+        env.hook.Run("KeyRelease", me, env.IN_USE)
+        T.eq(clicks, 1, "let go away from the button: it is not a click")
+    end)
+
+    T.test("the cursor tells what it enters and leaves, so a button plays its hover sound", function()
+        local _, client, UI, env = setup()
+        UI.Theme.SetActive("gmod")
+        local world = floorSurface(UI, env, nil, UI.VBox{ UI.Button{ "Go", id = "b", size = { 60, 30 } } })
+        env._vguiFlush()
+        local button = world:Find("b")
+        local bx, by = button:GetPos()
+        client.sounds = {}
+        lookAt(env, bx + 10, by + 10)
+        frame(env)
+        T.eq(table.concat(client.sounds, ","), "garrysmod/ui_hover.wav", "entering")
+        frame(env)
+        T.eq(#client.sounds, 1, "once, not at every frame")
+        lookAt(env, 190, 90)
+        frame(env)
+        T.falsy(button:IsOver(), "leaving")
+    end)
+
+    T.test("the use key can be swapped for the attack key", function()
+        local _, client, UI, env = setup()
+        local clicks = 0
+        local world = floorSurface(UI, env, { interact_key = "attack" }, UI.VBox{ UI.Button{ "Go", id = "b", size = { 60, 30 }, on_click = function() clicks = clicks + 1 end } })
+        env._vguiFlush()
+        local bx, by = world:Find("b"):GetPos()
+        lookAt(env, bx + 10, by + 10)
+        frame(env)
+        local me = env.LocalPlayer()
+        env.hook.Run("KeyPress", me, env.IN_USE)
+        env.hook.Run("KeyRelease", me, env.IN_USE)
+        T.eq(clicks, 0)
+        env.hook.Run("KeyPress", me, env.IN_ATTACK)
+        env.hook.Run("KeyRelease", me, env.IN_ATTACK)
+        T.eq(clicks, 1)
+        T.raises(function() floorSurface(UI, env, { id = "demo.bad", interact_key = "jump" }) end, "interact_key")
+    end)
+
+    T.test("a slider on a world surface follows the cursor while the key is held", function()
+        local _, client, UI, env = setup()
+        local world = floorSurface(UI, env, nil, UI.Slider{ id = "s", min = 0, max = 100, decimals = 0, size = { 100, 20 } })
+        env._vguiFlush()
+        local slider = world:Find("s")
+        local sx, sy = slider:GetPos()
+        local me = env.LocalPlayer()
+        lookAt(env, sx + 10, sy + 10)
+        frame(env)
+        env.hook.Run("KeyPress", me, env.IN_USE)
+        local low = slider:GetValue()
+        lookAt(env, sx + 90, sy + 10)
+        frame(env)
+        local high = slider:GetValue()
+        env.hook.Run("KeyRelease", me, env.IN_USE)
+        T.truthy(high > low, "dragged to the right")
+        lookAt(env, sx + 20, sy + 10)
+        frame(env)
+        T.eq(slider:GetValue(), high, "let go: it stays")
+    end)
+
+    T.test("a component in a world surface asks the cursor of the surface, with the place of its parents taken into account", function()
+        local _, client, UI, env = setup()
+        local world = floorSurface(UI, env, nil, UI.VBox{ padding = 20, UI.Button{ "A", id = "b", size = { 60, 30 } } })
+        env._vguiFlush()
+        local button = world:Find("b")
+        local ax, ay = button:GetPos()
+        local parentX, parentY = button:GetParent():GetPos()
+        lookAt(env, parentX + ax + 7, parentY + ay + 9)
+        frame(env)
+        local cx, cy = button:GetCursor()
+        T.truthy(math.abs(cx - 7) < 1e-6 and math.abs(cy - 9) < 1e-6, "in its own coordinates")
+    end)
+
+    -- The screen of a weapon in the hand --------------------------------------------------------------------------------------------
+
+    local function fakeWeapon(env, class)
+        local weapon = { class = class }
+        function weapon:IsValid() return true end
+        function weapon:GetClass() return self.class end
+        return weapon
+    end
+
+    local function paintedInto(client)
+        local list = {}
+        for _, d in ipairs(client.drawn) do
+            if d[1] == "paint2d" then list[#list + 1] = d[3] and d[3].name or "screen" end
+        end
+        return table.concat(list, ",")
+    end
+
+    T.test("a tree is drawn on the screen of the weapon in the hand, the way the Toolgun does, and only for that weapon", function()
+        local _, client, UI, env = setup()
+        local screen = UI.WeaponScreen{ id = "demo.tool", weapon = "gmod_tool", material = "models/weapons/v_toolgun/screen", size = { 256, 256 },
+            UI.Label{ "Hello", id = "l" } }
+        T.truthy(screen:IsOpen())
+        T.eq(screen:GetPanel():GetWide(), 256)
+        T.eq(screen:Find("l"):GetText(), "Hello")
+
+        local tool = fakeWeapon(env, "gmod_tool")
+        local material = env.Material("models/weapons/v_toolgun/screen")
+        client.frame = 1
+        client:ClearDrawn()
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(paintedInto(client), "OGPUI_demo.tool_256x256", "drawn into its render target")
+
+        -- the pistol has another screen: nothing is drawn for it
+        client:ClearDrawn()
+        client.frame = 2
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), fakeWeapon(env, "weapon_pistol"))
+        T.eq(paintedInto(client), "")
+    end)
+
+    T.test("the weapon is asked for our screen instead of its own, once a frame, and gets its own back when the surface is removed", function()
+        local _, client, UI, env = setup()
+        local ownCalls = 0
+        local tool = fakeWeapon(env, "gmod_tool")
+        tool.RenderScreen = function() ownCalls = ownCalls + 1 end
+        local me = env.LocalPlayer()
+        function me:GetWeapons() return { tool } end
+        local original = tool.RenderScreen
+
+        local screen = UI.WeaponScreen{ id = "demo.tool", weapon = "gmod_tool", material = "models/weapons/v_toolgun/screen", UI.Label{ "x" } }
+        client.frame = 1
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.truthy(tool.RenderScreen ~= original, "the engine calls the screen of the surface")
+        client:ClearDrawn()
+        client.frame = 2
+        tool.RenderScreen()   -- what the engine does
+        tool.RenderScreen()   -- and again in the same frame
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        local count = 0
+        for _, d in ipairs(client.drawn) do if d[1] == "paint2d" then count = count + 1 end end
+        T.eq(count, 1, "drawn once for the frame")
+        T.eq(ownCalls, 0, "the weapon's own drawing did not run")
+
+        screen:Remove()
+        T.eq(tool.RenderScreen, original, "removed: the weapon draws its own screen again")
+        client.frame = 3
+        client:ClearDrawn()
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(paintedInto(client), "", "and nothing is drawn")
+    end)
+
+    T.test("the screen of a weapon follows its condition, can be closed, and the texture of the material is the render target", function()
+        local _, client, UI, env = setup()
+        local show = true
+        local screen = UI.WeaponScreen{ id = "demo.tool", weapon = function(w) return w:GetClass() == "gmod_tool" end,
+            material = "models/weapons/v_toolgun/screen", visible = function() return show end, UI.Label{ "x" } }
+        local tool = fakeWeapon(env, "gmod_tool")
+        client.frame = 1
+        client:ClearDrawn()
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(#client.drawn > 0 and paintedInto(client) ~= "", true, "a function can say which weapon")
+
+        show = false
+        client.frame = 2
+        client:ClearDrawn()
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(paintedInto(client), "", "not while its condition says no")
+        show = true
+        screen:Close()
+        client.frame = 3
+        client:ClearDrawn()
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(paintedInto(client), "", "not while it is closed")
+        screen:Open()
+        client.frame = 4
+        env.hook.Run("PreDrawViewModel", {}, env.LocalPlayer(), tool)
+        T.eq(paintedInto(client), "OGPUI_demo.tool_256x256")
+    end)
+
+    T.test("a weapon screen needs an id, a weapon and a material", function()
+        local _, _, UI = setup()
+        T.raises(function() UI.WeaponScreen{ weapon = "x", material = "m" } end, "give 'id'")
+        T.raises(function() UI.WeaponScreen{ id = "demo.w", material = "m" } end, "give 'weapon'")
+        T.raises(function() UI.WeaponScreen{ id = "demo.w", weapon = "x" } end, "give 'material'")
+        T.raises(function() UI.WeaponScreen{ id = "demo.w", weapon = 5, material = "m" } end, "class name or a function")
+    end)
+
     T.test("the panel of a world tree is not painted by the game's own pass and takes no mouse", function()
         local _, _, UI, env = setup()
         local world = UI.World{ id = "demo.world", at = function() return env.Vector(0, 0, 0), env.Angle() end, size = { 100, 50 } }

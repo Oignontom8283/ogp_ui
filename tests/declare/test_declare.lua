@@ -400,6 +400,50 @@ return function(T, Mock, root, coreRoot)
         T.eq(select(2, ctx.ids.b:GetPreferredSize()), plain)
     end)
 
+    T.test("tone gives a button or a bar a role of the theme or a color of its own", function()
+        local _, _, UI, env = setup()
+        local _, ctx = mount(UI, UI.VBox{
+            UI.Button{ "a", id = "b", tone = "danger" },
+            UI.Progress{ id = "p", tone = env.Color(9, 8, 7) },
+        })
+        T.eq(ctx.ids.b:GetStyle(), "danger")
+        T.eq(ctx.ids.p._color.g, 8)
+    end)
+
+    T.test("sounds are given with sound_click and the other events, or with sounds", function()
+        local _, client, UI, env = setup()
+        local _, ctx = mount(UI, UI.VBox{
+            UI.Button{ "a", id = "a", sound_click = "buttons/button14.wav", sound_hover = false },
+            UI.Button{ "b", id = "b", sounds = { click = "ambient/water/drip1.wav" } },
+        })
+        T.eq(ctx.ids.a:GetSounds().click, "buttons/button14.wav")
+        T.eq(ctx.ids.a:GetSounds().hover, false)
+        T.eq(ctx.ids.b:GetSounds().click, "ambient/water/drip1.wav")
+        client.sounds = {}
+        ctx.ids.a:OnCursorEntered()
+        T.eq(#client.sounds, 0)
+        T.raises(function() mount(UI, UI.Button{ "c", sound_clik = "x.wav" }) end, "unknown sound event")
+    end)
+
+    T.test("an area is given a look, a section a tone, and a list is made of lines", function()
+        local _, _, UI, env = setup()
+        local s = UI.State{ chosen = false }
+        local panel, ctx = mount(UI, UI.VBox{ look = "inset", id = "box",
+            UI.Collapsible{ "Citizens", tone = env.Color(0, 107, 0), id = "cat",
+                UI.ListItem{ "Gun Dealer", detail = "0/2", tone = "accent", id = "a", bind = s.chosen },
+                UI.ListItem{ "Hobo", id = "b" },
+            },
+        })
+        T.eq(panel:GetLook(), "inset")
+        T.eq(ctx.ids.cat:GetTone().g, 107)
+        T.eq(ctx.ids.a:GetDetail(), "0/2")
+        T.eq(ctx.ids.a:GetTone(), "accent")
+        s.chosen:Set(true)
+        T.truthy(ctx.ids.a:IsSelected(), "a line follows a value")
+        ctx.ids.a:SetSelected(false)
+        T.eq(s.chosen:Get(), false, "and sets it")
+    end)
+
     T.test("a tooltip is given with the tooltip property", function()
         local _, _, UI = setup()
         local panel = mount(UI, UI.Button{ "x", tooltip = "Does something" })
