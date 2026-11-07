@@ -78,3 +78,82 @@ function Geometry.ToPixels(frac, sw, sh)
 end
 
 function Geometry.Copy(rect) return { x = rect.x, y = rect.y, w = rect.w, h = rect.h } end
+
+-- Guides ------------------------------------------------------------------------------------------------------------------------------
+
+-- Snaps a rect that is being moved or resized to the lines of other rects and of the screen, as the guides of an image editor: the left,
+-- the middle and the right of a rect meet those of another (and the top, the middle and the bottom), within `threshold` pixels.
+--   rect        the rect as the mouse leaves it
+--   edge        "move", or the edge or corner being dragged ("e", "nw"...): only the lines that move can snap
+--   others      the rects to align with (the screen is always one: its edges and its middle)
+-- Returns the rect, moved or resized so that the lines meet, and the guides to draw: { axis = "x" | "y", at = a position, from, to }
+-- (a vertical line is axis "x"), which run from one rect to the other.
+function Geometry.Snap(rect, edge, others, sw, sh, threshold)
+    threshold = threshold or 6
+    local x, y, w, h = rect.x, rect.y, rect.w, rect.h
+    local moving = edge == "move"
+
+    -- the lines of the other rects and of the screen: { position, from, to }
+    local linesX, linesY = { { 0, 0, sh }, { sw / 2, 0, sh }, { sw, 0, sh } }, { { 0, 0, sw }, { sh / 2, 0, sw }, { sh, 0, sw } }
+    for _, o in ipairs(others or {}) do
+        for _, at in ipairs({ o.x, o.x + o.w / 2, o.x + o.w }) do linesX[#linesX + 1] = { at, o.y, o.y + o.h } end
+        for _, at in ipairs({ o.y, o.y + o.h / 2, o.y + o.h }) do linesY[#linesY + 1] = { at, o.x, o.x + o.w } end
+    end
+
+    -- the lines of the rect that can snap, by what is being done
+    local function mine(axis)
+        if axis == "x" then
+            if moving then return { x, x + w / 2, x + w } end
+            local out = {}
+            if string.find(edge, "w", 1, true) then out[#out + 1] = x end
+            if string.find(edge, "e", 1, true) then out[#out + 1] = x + w end
+            return out
+        end
+        if moving then return { y, y + h / 2, y + h } end
+        local out = {}
+        if string.find(edge, "n", 1, true) then out[#out + 1] = y end
+        if string.find(edge, "s", 1, true) then out[#out + 1] = y + h end
+        return out
+    end
+
+    -- the smallest move that makes a line of the rect meet a target
+    local function best(lines, targets)
+        local delta, bestAbs
+        for _, line in ipairs(lines) do
+            for _, target in ipairs(targets) do
+                local d = target[1] - line
+                if math.abs(d) <= threshold and (not bestAbs or math.abs(d) < bestAbs) then delta, bestAbs = d, math.abs(d) end
+            end
+        end
+        return delta
+    end
+
+    local dx, dy = best(mine("x"), linesX), best(mine("y"), linesY)
+    if dx then
+        if moving then x = x + dx
+        elseif string.find(edge, "e", 1, true) then w = w + dx
+        else x, w = x + dx, w - dx end
+    end
+    if dy then
+        if moving then y = y + dy
+        elseif string.find(edge, "s", 1, true) then h = h + dy
+        else y, h = y + dy, h - dy end
+    end
+    local snapped = { x = x, y = y, w = w, h = h }
+
+    -- the guides: every line of the snapped rect that is on a target
+    local guides = {}
+    local function guide(axis, lines, targets, from, to)
+        for _, line in ipairs(lines) do
+            for _, target in ipairs(targets) do
+                if math.abs(target[1] - line) < 0.5 then
+                    guides[#guides + 1] = { axis = axis, at = target[1], from = math.min(from, target[2]), to = math.max(to, target[3]) }
+                end
+            end
+        end
+    end
+    x, y, w, h = snapped.x, snapped.y, snapped.w, snapped.h
+    guide("x", mine("x"), linesX, y, y + h)
+    guide("y", mine("y"), linesY, x, x + w)
+    return snapped, guides
+end

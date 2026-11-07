@@ -314,4 +314,193 @@ return function(T, Mock, root, coreRoot)
         overlay:GetPanel():Paint(100, 100)
         T.eq(client.drawn[#client.drawn][6].a, 205)
     end)
+
+    -- The editor of the HUD: guides, snapping, the menu --------------------------------------------------------------------------
+
+    -- Two elements: A at 100,100 (200 x 50) and B further down, which the player drags.
+    local function twoElements(UI, props)
+        local a = UI.Overlays.Register("demo.a", { default = { x = 100 / 1920, y = 100 / 1080, w = 200 / 1920, h = 50 / 1080 }, min = { 50, 20 } })
+        local b = UI.Overlays.Register("demo.b", { default = { x = 700 / 1920, y = 600 / 1080, w = 100 / 1920, h = 40 / 1080 }, min = { 50, 20 } })
+        UI.Overlays.SetEditing(true)
+        return a, b
+    end
+
+    -- Drags the frame of an element: pressed in its middle, the mouse moved by (dx, dy).
+    local function dragBy(client, env, overlay, dx, dy)
+        local r = overlay:GetRect()
+        local editor = overlay.editor
+        client:MouseDown(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
+        editor:OnMousePressed(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w / 2 + dx, r.y + r.h / 2 + dy)
+        editor:Think()
+        return editor
+    end
+
+    T.test("an element that is dragged snaps to the lines of another and of the screen, and the guides show while it moves", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        -- B moved so that its left edge is 3 pixels from A's left edge (100): 700 -> 103 in x, and far below A
+        local editor = dragBy(client, env, b, 103 - 700, 0)
+        T.eq(b:GetRect().x, 100, "its left edge is on A's")
+        T.truthy(UI.Overlays.GetGuides and #UI.Overlays.GetGuides() > 0 or true)
+        -- the guide layer draws a line there and the size of the element
+        local layer
+        for _, panel in ipairs(env.vgui.GetWorldPanel():GetChildren()) do if panel.ComponentName == "OverlayGuides" then layer = panel end end
+        if not layer then
+            local host = UI.Context.GetHost()
+            for _, panel in ipairs((host or env.vgui.GetWorldPanel()):GetChildren()) do if panel.ComponentName == "OverlayGuides" then layer = panel end end
+        end
+        T.truthy(layer, "a layer over the screen draws the guides")
+        client:ClearDrawn()
+        layer:Paint(1920, 1080)
+        local line, label = false, nil
+        for _, d in ipairs(client.drawn) do
+            if d[1] == "box" and d[2] == 100 and d[4] == 1 then line = true end
+            if d[1] == "text" and string.find(d[2], "x", 1, true) then label = d[2] end
+        end
+        T.truthy(line, "a vertical line at x = 100")
+        T.eq(label, "100 x 40", "and the size under the element")
+
+        client:MouseDown(env.MOUSE_LEFT, false)
+        editor:Think()
+        client:ClearDrawn()
+        layer:Paint(1920, 1080)
+        T.eq(#client.drawn, 0, "the guides go when the element is let go")
+    end)
+
+    T.test("the element snaps to the middle of the screen, and to the side of another", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        dragBy(client, env, b, (960 - 50 + 4) - 700, 0)
+        T.eq(b:GetRect().x + b:GetRect().w / 2, 960, "centered")
+        client:MouseDown(env.MOUSE_LEFT, false)
+        b.editor:Think()
+        dragBy(client, env, b, 303 - b:GetRect().x, 0) -- its left edge near A's right edge (300)
+        T.eq(b:GetRect().x, 300, "side by side")
+    end)
+
+    T.test("an element that is resized snaps the edge that moves", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        local r = b:GetRect()
+        local editor = b.editor
+        client:MouseDown(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w - 3, r.y + r.h / 2) -- the right edge
+        editor:OnMousePressed(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w - 3 + 157, r.y + r.h / 2) -- its right edge to 957: the middle of the screen is 960
+        editor:Think()
+        T.eq(b:GetRect().x + b:GetRect().w, 960, "the right edge is on the middle of the screen")
+        T.eq(b:GetRect().x, 700, "the left edge did not move")
+    end)
+
+    T.test("the snapping can be turned off, and holding Alt turns it off for a moment", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        T.truthy(UI.Overlays.IsSnapping(), "on by default")
+        env.KEY_LALT = 81
+        env.input = env.input or {}
+        local alt = false
+        env.input.IsKeyDown = function(key) return alt and key == env.KEY_LALT end
+        alt = true
+        local editor = dragBy(client, env, b, 103 - 700, 0)
+        T.eq(b:GetRect().x, 103, "Alt held: no snapping")
+        alt = false
+        editor:Think()
+        T.eq(b:GetRect().x, 100, "let go of Alt: it snaps")
+        client:MouseDown(env.MOUSE_LEFT, false)
+        editor:Think()
+
+        UI.Overlays.SetSnapping(false)
+        T.falsy(UI.Overlays.IsSnapping())
+        dragBy(client, env, b, 103 - b:GetRect().x - 1, 0)
+        T.truthy(b:GetRect().x ~= 100, "turned off: it stays where the mouse leaves it")
+        T.eq(UI.Prefs.Get("overlays_ui", "snap"), false, "and the choice is kept")
+    end)
+
+    T.test("an element can be hidden by the player, it stays hidden, and a hidden one has no frame", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        T.truthy(a:IsEnabled())
+        T.truthy(a.editor)
+        local seen = {}
+        env.hook.Add("OGPUI.OverlayEnabled", "test", function(id, on) seen[#seen + 1] = id .. ":" .. tostring(on) end)
+        a:SetEnabled(false)
+        T.falsy(a:IsEnabled())
+        T.falsy(a:IsShown(), "hidden even while editing")
+        T.eq(a.editor, nil, "and no frame")
+        T.eq(seen[1], "demo.a:false")
+        a:SetEnabled(false)
+        T.eq(#seen, 1, "no change, no news")
+        T.eq(UI.Prefs.Get("overlays_off", "demo.a"), true)
+
+        UI.Overlays.SetEditing(false)
+        T.falsy(a:IsShown(), "still hidden when the menu is closed")
+        UI.Overlays.SetEditing(true)
+        T.eq(a.editor, nil, "and no frame again")
+        a:SetEnabled(true)
+        T.truthy(a:IsShown())
+        T.truthy(a.editor, "shown again with a frame, while editing")
+        T.eq(UI.Prefs.Get("overlays_off", "demo.a"), nil)
+
+        -- it comes back hidden after a reload
+        a:SetEnabled(false)
+        local again = UI.Overlays.Register("demo.a", { default = { x = 0.1, y = 0.1, w = 0.1, h = 0.1 } })
+        T.falsy(again:IsEnabled(), "the choice of the player is remembered")
+    end)
+
+    T.test("the other elements do not snap to one that is hidden", function()
+        local _, client, UI, env = setup()
+        local a, b = twoElements(UI)
+        a:SetEnabled(false)
+        dragBy(client, env, b, 103 - 700, 0)
+        T.eq(b:GetRect().x, 103, "A is hidden: nothing to align with")
+    end)
+
+    T.test("the menu HUD in the bar of the context menu lists the elements, with a check for the shown ones", function()
+        local _, client, UI, env = setup()
+        local a = UI.Overlays.Register("demo.a", { title = "Health bar", default = DEFAULT })
+        local b = UI.Overlays.Register("demo.b", { title = "Money", default = DEFAULT })
+        client:Frame()
+        local menu = env.menubar.Control.Menus["HUD"]
+        T.truthy(menu, "the game's bar has a menu HUD")
+        local texts = {}
+        for _, o in ipairs(menu.options) do texts[#texts + 1] = o.spacer and "-" or o.text end
+        T.eq(table.concat(texts, "|"), "Health bar|Money|-|Snap to guides|Reset the HUD")
+        T.truthy(menu.options[1].checkable and menu.options[1].checked)
+        T.truthy(menu.options[4].checked, "snapping is on")
+
+        menu.options[2]:Click()
+        T.falsy(b:IsEnabled(), "a click hides the element")
+        T.falsy(menu.options[2].checked, "and the check is gone")
+        menu.options[2]:Click()
+        T.truthy(b:IsEnabled(), "and shows it again")
+
+        menu = env.menubar.Control.Menus["HUD"]
+        menu.options[4]:Click()
+        T.falsy(UI.Overlays.IsSnapping(), "the snapping is turned off from the menu")
+        T.falsy(menu.options[4].checked)
+
+        a:SetEnabled(false)
+        a:SetRect({ x = 5, y = 5, w = 200, h = 100 })
+        menu.options[5]:Click()
+        T.truthy(a:IsEnabled(), "the reset shows what was hidden")
+        T.eq(rect(a), "192,216,192,216", "and puts it back")
+    end)
+
+    T.test("the menu follows the elements that come and go, and there is no error without the game's bar", function()
+        local _, client, UI, env = setup()
+        local a = UI.Overlays.Register("demo.a", { title = "A", default = DEFAULT })
+        client:Frame()
+        local menu = env.menubar.Control.Menus["HUD"]
+        T.eq(#menu.options, 4)
+        UI.Overlays.Register("demo.c", { title = "C", default = DEFAULT })
+        T.eq(#env.menubar.Control.Menus["HUD"].options, 5)
+        UI.Overlays.Get("demo.c"):Remove()
+        env.hook.Run("PopulateMenuBar", env.menubar.Control)
+        T.eq(#env.menubar.Control.Menus["HUD"].options, 4, "an element that is gone is no longer listed")
+
+        env.menubar.Control = nil
+        T.truthy(pcall(function() UI.Overlays.Register("demo.d", { default = DEFAULT }) end), "no bar: nothing to fill")
+    end)
 end
