@@ -38,6 +38,24 @@ return function(T, Mock, root, coreRoot)
         T.eq(select(1, window:GetContent():GetLayout()), "fill", "one child fills the window")
     end)
 
+    T.test("a window can have a theme of its own that a value switches on and off, and the other windows keep theirs", function()
+        local _, _, UI = setup()
+        local s = UI.State{ styled = false }
+        local styled = UI.Window{ id = "demo.styled", size = { 300, 200 }, theme = s.styled:Map(function(on) return on and "terminal" or nil end),
+            UI.Button{ "x" } }
+        local plain = UI.Window{ id = "demo.plain", size = { 300, 200 }, UI.Button{ "y" } }
+        T.eq(styled:GetTheme(), nil)
+        s.styled:Set(true)
+        T.eq(styled:GetTheme(), "terminal")
+        T.eq(UI.Components.ThemeOf(find(styled, "Button")[1]), "terminal", "what is inside has it")
+        T.eq(UI.Components.ThemeOf(find(plain, "Button")[1]), nil, "the other window does not")
+        T.eq(UI.Theme.GetId(), UI.Theme.GetServerId(), "the theme being shown did not change")
+        s.styled:Set(false)
+        T.eq(styled:GetTheme(), nil)
+        local fixed = UI.Window{ id = "demo.fixed", size = { 300, 200 }, theme = "light", UI.Button{ "z" } }
+        T.eq(fixed:GetTheme(), "light")
+    end)
+
     T.test("a window needs an id", function()
         local _, _, UI = setup()
         T.raises(function() UI.Window{ title = "x" } end, "give 'id'")

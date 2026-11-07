@@ -8,22 +8,27 @@ local Themes, Tokens, Prefs = UI.Themes, UI.Tokens, UI.Prefs
 local serverId, serverAllows = Themes.DEFAULT, true
 local playerId = Prefs.Get("theme", "id")
 local fontSerial = 0
-local fontNames = {}
+
+-- What is drawn with: a theme's id, its tokens and its fonts. There is the theme being shown (globalView), and the view of
+-- a part of the interface that has a theme of its own (Theme.Enter): `view` is the one in use.
+local globalView = { id = nil, tokens = nil, fonts = {} }
+local view = globalView
+local scopedViews = {}
 
 Theme._id, Theme._tokens = nil, nil
 
 -- Fonts must be created before they are used. A theme change makes new ones, under new names.
-local function buildFonts(tokens)
+local function buildFonts(tokens, fonts, tag)
     fontSerial = fontSerial + 1
     for _, name in ipairs(Tokens.Names()) do
         if Tokens.Kind(name) == "font" then
             local f = tokens[name]
             if type(f) == "string" then
-                fontNames[name] = f -- a font the game already has
+                fonts[name] = f -- a font the game already has
             else
-                local fontName = "OGPUI_" .. name .. "_" .. fontSerial
+                local fontName = "OGPUI_" .. tag .. name .. "_" .. fontSerial
                 surface.CreateFont(fontName, { font = f.name, size = f.size, weight = f.weight, italic = f.italic, antialias = f.antialias })
-                fontNames[name] = fontName
+                fonts[name] = fontName
             end
         end
     end
@@ -33,9 +38,11 @@ end
 local function show(id)
     if not Themes.Exists(id) then return false, "unknown theme '" .. tostring(id) .. "'" end
     local tokens = Themes.Resolve(id)
-    buildFonts(tokens)
-    local old = Theme._id
+    buildFonts(tokens, globalView.fonts, "")
+    local old = globalView.id
+    globalView.id, globalView.tokens = id, tokens
     Theme._id, Theme._tokens = id, tokens
+    scopedViews = {} -- the themes of parts of the interface are made again, from the tokens as they are now
     hook.Run("OGPUI.ThemeChanged", id, old)
     return true
 end
@@ -52,7 +59,7 @@ local function refresh()
 end
 
 -- The theme being shown.
-function Theme.GetId() return Theme._id end
+function Theme.GetId() return globalView.id end
 function Theme.GetServerId() return serverId end
 function Theme.AllowsPlayerTheme() return serverAllows end
 
@@ -72,11 +79,30 @@ function Theme.SetActive(id)
     return true
 end
 
--- All the tokens of the theme being shown (shared: read it, do not change it).
-function Theme.Get() return Theme._tokens end
+-- All the tokens of the theme in use (shared: read it, do not change it).
+function Theme.Get() return view.tokens end
+
+-- A part of the interface can have a theme of its own. Between Enter(id) and Leave(previous), the colors, numbers, fonts and
+-- painters are those of that theme; Enter(nil) changes nothing. Always Leave what was entered.
+function Theme.Enter(id)
+    local previous = view
+    if id ~= nil and id ~= view.id then
+        local scoped = scopedViews[id]
+        if not scoped then
+            if not Themes.Exists(id) then return previous end
+            scoped = { id = id, tokens = Themes.Resolve(id), fonts = {} }
+            buildFonts(scoped.tokens, scoped.fonts, "s" .. id .. "_")
+            scopedViews[id] = scoped
+        end
+        view = scoped
+    end
+    return previous
+end
+
+function Theme.Leave(previous) view = previous end
 
 local function token(name, kind)
-    local v = Theme._tokens[name]
+    local v = view.tokens[name]
     if v == nil then error("unknown theme token '" .. tostring(name) .. "'", 3) end
     return v
 end
@@ -91,7 +117,7 @@ local failed = {}
 
 -- True if the theme being shown draws this kind of control itself.
 function Theme.HasPainter(kind)
-    return Themes.GetPainter(Theme._id, kind) ~= nil and not failed[Theme._id .. "/" .. kind]
+    return Themes.GetPainter(view.id, kind) ~= nil and not failed[view.id .. "/" .. kind]
 end
 
 -- Asks the theme to draw the background of a kind of control at (x, y) with the size w x h. `state` says what the control
@@ -116,8 +142,8 @@ local function paintMoved(painter, panel, w, h, state, x, y)
 end
 
 function Theme.Paint(kind, panel, w, h, state, x, y)
-    local key = tostring(Theme._id) .. "/" .. kind
-    local painter = Themes.GetPainter(Theme._id, kind)
+    local key = tostring(view.id) .. "/" .. kind
+    local painter = Themes.GetPainter(view.id, kind)
     if not painter or failed[key] then return false end
     state = state or NO_STATE
     local ok, drawn, extra
@@ -128,7 +154,7 @@ function Theme.Paint(kind, panel, w, h, state, x, y)
     end
     if not ok then
         failed[key] = true
-        OGP.Log.Warn("the '%s' painter of theme '%s' failed (%s); the plain drawing is used instead", kind, tostring(Theme._id), tostring(drawn))
+        OGP.Log.Warn("the '%s' painter of theme '%s' failed (%s); the plain drawing is used instead", kind, tostring(view.id), tostring(drawn))
         return false
     end
     return drawn == true, extra
@@ -144,7 +170,7 @@ end
 
 -- The name of the font of a font token, ready for surface.SetFont and draw.SimpleText.
 function Theme.Font(name)
-    local f = fontNames[name]
+    local f = view.fonts[name]
     if not f then error("unknown font token '" .. tostring(name) .. "'", 2) end
     return f
 end
@@ -157,10 +183,12 @@ end)
 
 -- A theme registered again while it is shown (an addon reloaded) is shown again, and a token defined later gets fonts.
 hook.Add("OGPUI.ThemeRegistered", "OGPUI.Theme", function(id)
-    if Theme._id and (id == Theme._id or id == effective()) then refresh() end
+    scopedViews = {}
+    if globalView.id and (id == globalView.id or id == effective()) then refresh() end
 end)
 hook.Add("OGPUI.TokenDefined", "OGPUI.Theme", function()
-    if Theme._id then refresh() end
+    scopedViews = {}
+    if globalView.id then refresh() end
 end)
 
 refresh()

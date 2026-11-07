@@ -23,6 +23,7 @@ end
 --                                like the game's own windows there. icon_title: the name under the icon (the title by default)
 --   context = true               shown by the context menu without an icon (auto_open = false: only when asked)
 --   open = true                  open it now
+--   theme = "terminal"           a theme for this window only (a value of a State can be given: it follows it)
 --   draggable, resizable, closable, keyboard, persist, hold_context, close_with_context, close_on_focus_lost
 --   on_open(), on_close()
 
@@ -58,6 +59,7 @@ function UI.Window(args)
 
     local window = Windows.Create(id, opts)
     function window:Find(name) return ctx.ids[name] end
+    D.giveTheme(window, props.theme)
     if props.open then window:Open() end
     return window
 end
@@ -76,6 +78,7 @@ function UI.Hud(args)
         build = function(panel) D.mountChildren(children, panel, ctx) end,
     })
     function overlay:Find(name) return ctx.ids[name] end
+    D.giveTheme(overlay:GetPanel(), props.theme)
     return overlay
 end
 
@@ -174,6 +177,7 @@ local function newSurface(args, who, full)
     self.panel = UI.Create("Panel", self.input and vgui.GetWorldPanel() or GetHUDPanel())
     self.panel:SetLayout("fill", {})
     if props.background then self.panel:SetBackground(props.background, props.border) end
+    D.giveTheme(self.panel, props.theme)
     if not self.input then self.panel:SetMouseInputEnabled(false) end
     self.panel:SetVisible(false)
     D.mountChildren(children, self.panel, self.ctx)
@@ -225,6 +229,7 @@ function UI.World(args)
     self.panel:SetSize(self.size[1], self.size[2])
     self.panel:SetPos(0, 0)
     if props.background then self.panel:SetBackground(props.background, props.border) end
+    D.giveTheme(self.panel, props.theme)
     D.mountChildren(children, self.panel, self.ctx)
 
     function self:Place() end

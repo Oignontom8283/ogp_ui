@@ -5,6 +5,7 @@
 --   OGP.UI.Themes.Register("scp", {
 --       name = "SCP terminal",
 --       base = "terminal",                       -- optional: start from another theme
+--       hidden = true,                           -- optional: not listed for players to pick (for one part of an interface)
 --       tokens = { accent = Color(255, 160, 0), radius = 0 },
 --       paint = { Button = function(panel, w, h, state) ... return true end },   -- optional: draw a kind of control yourself
 --   })
@@ -59,6 +60,7 @@ function Themes.Register(id, def)
         name = type(def.name) == "string" and def.name or id,
         description = type(def.description) == "string" and def.description or "",
         base = def.base,
+        hidden = def.hidden == true,
         tokens = tokens,
     }
     cache = {}
@@ -85,16 +87,19 @@ end
 
 function Themes.Exists(id) return Themes._themes[id] ~= nil end
 
--- { id, name, description, base } or nil.
+-- { id, name, description, base, hidden } or nil.
 function Themes.Get(id)
     local t = Themes._themes[id]
-    return t and { id = t.id, name = t.name, description = t.description, base = t.base } or nil
+    return t and { id = t.id, name = t.name, description = t.description, base = t.base, hidden = t.hidden } or nil
 end
 
--- Every theme, sorted by name.
-function Themes.List()
+-- Every theme, sorted by name. A theme registered with `hidden = true` (made for one part of an interface, like the screen of a
+-- TV) is left out, unless includeHidden is true: it is not one to offer to a player.
+function Themes.List(includeHidden)
     local list = {}
-    for _, t in pairs(Themes._themes) do list[#list + 1] = Themes.Get(t.id) end
+    for _, t in pairs(Themes._themes) do
+        if includeHidden or not t.hidden then list[#list + 1] = Themes.Get(t.id) end
+    end
     table.sort(list, function(a, b) return a.name < b.name end)
     return list
 end

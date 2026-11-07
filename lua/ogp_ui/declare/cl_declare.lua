@@ -85,7 +85,9 @@ end
 --   component   the component it creates (the name by default)
 --   text        true if the first string is its text
 --   bind        how bind = <value of a State> works: { prop, event, set } (two ways) or { prop } (shows it only)
---   container   "stack" / "grid" / "fill": it places children; "scroll": its children go into its content
+--   container   "stack" / "grid" / "fill": it places children; "scroll": its children go into its content; "tabs": its
+--               children are Tab elements
+--   into        "content": the children go into the content panel of the component (a Collapsible)
 --   alias       { on_change = "OnTextChanged" }: names that differ from the usual
 function UI.Declare(name, def)
     def = def or {}
@@ -116,6 +118,13 @@ UI.Declare("Input",     { component = "TextEntry", bind = { prop = "Value", even
 UI.Declare("Progress",  { bind = { prop = "Value" } })
 UI.Declare("Separator", {})
 UI.Declare("KeyBinder", { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
+UI.Declare("Radio",     { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
+UI.Declare("Table",     { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
+UI.Declare("Model",     {})
+UI.Declare("Slot",      { component = "ItemSlot" })
+UI.Declare("Tabs",      { container = "tabs", bind = { prop = "Selected", event = "OnChange", set = silent("SetSelected") } })
+UI.Declare("Tab",       { component = "Panel", container = "stack", text = true })
+UI.Declare("Collapsible", { text = true, container = "stack", into = "content" })
 UI.Declare("Scroll",    { container = "scroll" })
 UI.Declare("Box",       { component = "Panel", container = "stack" })
 UI.Declare("VBox",      { component = "Panel", container = "stack", direction = "vertical" })
@@ -163,6 +172,16 @@ local function layoutOf(def, props, panel)
     end
 end
 
+-- Gives a property its new value. A value that went away (nil) is given to the setter as it is: Apply would skip it.
+local function applyOne(panel, name, value)
+    if value == nil then
+        local setter = panel["Set" .. name]
+        if type(setter) == "function" then setter(panel, nil) end
+        return
+    end
+    Components.Apply(panel, { [name] = value })
+end
+
 local mount
 
 local function mountChildren(children, parent, ctx)
@@ -171,6 +190,7 @@ end
 
 function mount(node, parent, ctx)
     local def = ELEMENTS[node.kind]
+    if node.kind == "Tab" then error("a Tab goes inside Tabs: ui.Tabs{ ui.Tab{ \"General\", ... } }", 2) end
     local panel = UI.Create(def.component, parent)
     local props, watched = {}, {}
 
@@ -217,14 +237,23 @@ function mount(node, parent, ctx)
     for _, entry in ipairs(watched) do
         local name, ref, set = entry[1], entry[2], entry[3]
         ref:Subscribe(panel, function(value)
-            if set then set(panel, value) else Components.Apply(panel, { [name] = value }) end
+            if set then set(panel, value) else applyOne(panel, name, value) end
         end)
     end
 
-    if def.container then
-        layoutOf(def, node.props, panel)
+    if def.container == "tabs" then
+        for _, tab in ipairs(node.children) do
+            if tab.kind ~= "Tab" then error("Tabs holds Tab elements (ui.Tab{ \"General\", ... }), not " .. tab.kind, 2) end
+            local text = tab.text
+            local page = panel:AddTab(tab.props.title or (UI.IsRef(text) and text:Get()) or text or "")
+            layoutOf(ELEMENTS.Tab, tab.props, page)
+            mountChildren(tab.children, page, ctx)
+            if tab.props.id then ctx.ids[tab.props.id] = page end
+        end
+    elseif def.container then
         if node.props.background then panel:SetBackground(node.props.background, node.props.border) end
-        local into = def.container == "scroll" and panel:GetContent() or panel
+        local into = (def.container == "scroll" or def.into == "content") and panel:GetContent() or panel
+        layoutOf(def, node.props, into)
         mountChildren(node.children, into, ctx)
     end
 
@@ -254,8 +283,20 @@ function UI.Mount(tree, parent, ctx)
     return mount(tree, parent, ctx), ctx
 end
 
+-- Gives a panel the theme of its own that a surface was given (a theme id, or a value of a State that holds one or nil).
+local function giveTheme(panel, theme)
+    if theme == nil then return end
+    if UI.IsRef(theme) then
+        applyOne(panel, "Theme", theme:Get())
+        theme:Subscribe(panel, function(id) applyOne(panel, "Theme", id) end)
+    else
+        applyOne(panel, "Theme", theme)
+    end
+end
+
 -- For the surfaces (cl_surfaces.lua).
 UI._declare = {
+    giveTheme = giveTheme,
     collect = collect, mountChildren = mountChildren, newContext = newContext,
     refresh = function(ctx) for _, list in ipairs(ctx.lists) do if IsValid(list) then list:Refresh() end end end,
 }

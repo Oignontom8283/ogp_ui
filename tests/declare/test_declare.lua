@@ -304,6 +304,91 @@ return function(T, Mock, root, coreRoot)
         T.raises(function() UI.Declare("Nothing", { component = "Missing" }) end, "does not exist")
     end)
 
+    T.test("tabs are declared with their pages, and the shown tab can be bound", function()
+        local _, _, UI = setup()
+        local s = UI.State{ tab = 2 }
+        local tabs, ctx = mount(UI, UI.Tabs{ bind = s.tab,
+            UI.Tab{ "General", id = "p1", gap = 4, UI.Label{ "one", id = "l1" } },
+            UI.Tab{ title = "Keys", id = "p2", UI.Label{ "two", id = "l2" } },
+        })
+        T.eq(tabs:GetTabCount(), 2)
+        T.eq(tabs:GetSelected(), 2)
+        T.eq(tabs._tabs[1].title, "General")
+        T.eq(tabs._tabs[2].title, "Keys")
+        T.eq(ctx.ids.l1:GetParent(), tabs:GetPage(1))
+        T.eq(select(2, tabs:GetPage(1):GetLayout()).gap, 4)
+        T.truthy(ctx.ids.p2:IsVisible())
+        tabs:SetSelected(1)
+        T.eq(s.tab:Get(), 1)
+        s.tab:Set(2)
+        T.eq(tabs:GetSelected(), 2)
+        T.raises(function() mount(UI, UI.Tab{ "x" }) end, "goes inside Tabs")
+        T.raises(function() mount(UI, UI.Tabs{ UI.Label{ "x" } }) end, "holds Tab elements")
+    end)
+
+    T.test("a collapsible section holds its children in its content", function()
+        local _, _, UI = setup()
+        local box, ctx = mount(UI, UI.Collapsible{ "More", gap = 2, UI.Label{ "in", id = "l" } })
+        T.eq(box:GetText(), "More")
+        T.eq(ctx.ids.l:GetParent(), box:GetContent())
+        T.eq(select(2, box:GetContent():GetLayout()).gap, 2)
+    end)
+
+    T.test("radio buttons and a table are bound to values, and the rows can follow a value", function()
+        local _, _, UI = setup()
+        local s = UI.State{ level = "easy", picked = 1, rows = { { id = 1, name = "A" } } }
+        local _, ctx = mount(UI, UI.VBox{
+            UI.Radio{ id = "r", options = { "easy", "hard" }, bind = s.level },
+            UI.Table{ id = "t", columns = { { id = "name", title = "Name" } }, rows = s.rows, bind = s.picked },
+        })
+        T.eq(ctx.ids.r:GetValue(), "easy")
+        ctx.ids.r:SetValue("hard")
+        T.eq(s.level:Get(), "hard")
+        s.level:Set("easy")
+        T.eq(ctx.ids.r:GetValue(), "easy")
+        T.eq(#ctx.ids.t:GetRows(), 1)
+        s.rows:Set({ { id = 1, name = "A" }, { id = 2, name = "B" } })
+        T.eq(#ctx.ids.t:GetRows(), 2, "the table follows the rows")
+    end)
+
+    T.test("a model and a slot of items are declared", function()
+        local _, _, UI = setup()
+        local got
+        local _, ctx = mount(UI, UI.HBox{
+            UI.Model{ id = "m", model = "models/props_c17/oildrum001.mdl", spin = 10, size = { 120, 120 } },
+            UI.Slot{ id = "s", group = "bag", item = { id = "x", name = "X" }, on_change = function(item) got = item end },
+        })
+        T.eq(ctx.ids.m:GetModel(), "models/props_c17/oildrum001.mdl")
+        T.eq(ctx.ids.m:GetSpin(), 10)
+        T.eq(ctx.ids.s:GetItem().id, "x")
+        T.eq(ctx.ids.s:GetGroup(), "bag")
+        ctx.ids.s:SetItem(nil)
+        T.eq(got, nil)
+    end)
+
+    T.test("a theme of its own can be given to a part of the tree, and followed from a value", function()
+        local _, _, UI = setup()
+        local s = UI.State{ styled = false }
+        local _, ctx = mount(UI, UI.VBox{
+            UI.VBox{ id = "inside", theme = s.styled:Map(function(on) return on and "terminal" or nil end), UI.Button{ "x", id = "b" } },
+            UI.Button{ "y", id = "outside" },
+        })
+        local _, plain = ctx.ids.b:GetPreferredSize()
+        T.eq(UI.Components.ThemeOf(ctx.ids.b), nil)
+        s.styled:Set(true)
+        T.eq(UI.Components.ThemeOf(ctx.ids.b), "terminal")
+        T.eq(UI.Components.ThemeOf(ctx.ids.outside), nil, "the rest is not touched")
+        s.styled:Set(false)
+        T.eq(UI.Components.ThemeOf(ctx.ids.b), nil)
+        T.eq(select(2, ctx.ids.b:GetPreferredSize()), plain)
+    end)
+
+    T.test("a tooltip is given with the tooltip property", function()
+        local _, _, UI = setup()
+        local panel = mount(UI, UI.Button{ "x", tooltip = "Does something" })
+        T.eq(panel:GetTooltip(), "Does something")
+    end)
+
     T.test("a component of an addon is declared and used like the others", function()
         local _, _, UI = setup()
         UI.Components.Register("Gauge", { base = "Base",
