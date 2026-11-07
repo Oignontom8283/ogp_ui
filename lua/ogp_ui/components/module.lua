@@ -5,4 +5,7 @@ return {
     "cl_inputs.lua",
     "cl_keybinder.lua",
     "cl_scroll.lua",
+    "cl_widgets.lua",
+    "cl_model.lua",
+    "cl_items.lua",
 }
