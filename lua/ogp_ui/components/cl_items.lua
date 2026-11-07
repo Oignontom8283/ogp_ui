@@ -91,8 +91,12 @@ Components.Register("ItemSlot", {
     end,
 
     Paint = function(self, w, h)
-        local border = self._refuse and "danger" or ((self._target or self:IsHovered()) and "accent" or "border")
-        Draw.Box(0, 0, w, h, "surface", border)
+        local drawn, native = Theme.Paint("Slot", self, w, h, { hovered = self:IsHovered(), target = self._target })
+        if not drawn then
+            local border = self._refuse and "danger" or ((self._target or self:IsHovered()) and "accent" or "border")
+            Draw.Box(0, 0, w, h, "surface", border)
+        end
+        local textColor = native or "surfaceText"
         local item = self._item
         -- the item that is being dragged is drawn by the game under the cursor; here the slot looks empty meanwhile
         if not item or (self.Dragging and not self.PaintingDragging) then return end
@@ -102,7 +106,7 @@ Components.Register("ItemSlot", {
             surface.SetDrawColor(255, 255, 255, 255)
             surface.DrawTexturedRect((w - size) / 2, Theme.Number("padding"), size, size)
         end
-        Draw.Text(item.name or item.id, "fontSmall", w / 2, h - Theme.Number("padding") - 2, "surfaceText", TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
+        Draw.Text(item.name or item.id, "fontSmall", w / 2, h - Theme.Number("padding") - 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM)
         if item.count and item.count > 1 then
             Draw.Text("x" .. item.count, "fontSmall", w - Theme.Number("padding"), Theme.Number("padding"), "accent", TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
         end

@@ -62,7 +62,7 @@ Components.Register("Model", {
     end,
 
     Paint = function(self, w, h)
-        Draw.Box(0, 0, w, h, "surface", "border")
+        if not Theme.Paint("Frame", self, w, h, {}) then Draw.Box(0, 0, w, h, "surface", "border") end
         self:_Aim(w, h)
         native().Paint(self, w, h)
     end,
