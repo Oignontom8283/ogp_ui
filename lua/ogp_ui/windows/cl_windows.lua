@@ -387,7 +387,10 @@ Components.Register("Window", {
         if self._closable then
             local cx, cy, cw, ch = self:_CloseRect()
             if x >= cx and x < cx + cw and y >= cy and y < cy + ch then
-                self:Close("close button")
+                -- armed now, done when the mouse is let go on it (as the game's own windows): the press and its release stay in this
+                -- window, and do not go on to the world (where a weapon in the hand would fire)
+                self._closeArmed = true
+                self:MouseCapture(true)
                 return
             end
         end
@@ -400,7 +403,15 @@ Components.Register("Window", {
     end,
 
     OnMouseReleased = function(self, code)
-        if code == MOUSE_LEFT then self:EndDrag() end
+        if code ~= MOUSE_LEFT then return end
+        self:EndDrag()
+        if self._closeArmed then
+            self._closeArmed = false
+            self:MouseCapture(false)
+            local x, y = self:LocalCursorPos()
+            local cx, cy, cw, ch = self:_CloseRect()
+            if self._closable and x >= cx and x < cx + cw and y >= cy and y < cy + ch then self:Close("close button") end
+        end
     end,
 
     -- The cursor over a point of the window: arrows on the edges, the four arrows on the title bar (as the game's own windows),
