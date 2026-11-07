@@ -32,7 +32,9 @@ local stand = setmetatable({}, { __index = function(self, key)
     if key == "Hovered" then return current.hovered end
     if key == "Depressed" then return current.down end
     -- fields the skin reads that are not methods (a capitalized name is otherwise taken for a method, which is true)
-    if key == "Highlight" or key == "AltLine" then return false end
+    if key == "Highlight" then return false end
+    if key == "AltLine" then return current.alt == true end
+    if key == "m_bSelected" then return current.selected == true end
     if key == "m_bBackground" or key == "m_bPaintShadow" then return true end
     if key == "ComboBox" then return self end
     if key == "IsHovered" then return function() return current.hovered == true end end
@@ -116,6 +118,19 @@ for kind, entry in pairs(SIMPLE) do
     end)
 end
 
+-- A button of a color of its own: the textures of the skin, tinted (the textures take a color when they are drawn)
+define("Button", function(_, w, h, state)
+    state = state or {}
+    local s = skin()
+    if state.tint and s and s.tex and s.tex.Button then
+        local texture = (state.disabled and s.tex.Button_Dead) or (state.down and s.tex.Button_Down) or (state.hovered and s.tex.Button_Hovered) or s.tex.Button
+        texture(0, 0, w, h, state.tint)
+        return true
+    end
+    if not use("PaintButton", nil, w, h, state) then return false end
+    return true, buttonText(state)
+end)
+
 -- A window: the frame texture (with the shadow), and the color the skin gives to the title.
 define("Window", function(_, w, h, state)
     if not use("PaintFrame", nil, w, h, state) then return false end
@@ -124,8 +139,16 @@ define("Window", function(_, w, h, state)
     return true, colours and (state.focus and colours.TitleActive or colours.TitleInactive) or nil
 end)
 
--- A progress bar, with dark text over it
+-- A progress bar, with dark text over it; the filled part is tinted when the bar has a color of its own
 define("Progress", function(_, w, h, state)
+    state = state or {}
+    local s = skin()
+    local bar = s and s.tex and s.tex.ProgressBar
+    if state.tint and bar then
+        bar.Back(0, 0, w, h)
+        bar.Front(0, 0, w * (state.fraction or 0), h, state.tint)
+        return true, labelColor("Dark")
+    end
     if not use("PaintProgress", nil, w, h, state) then return false end
     return true, labelColor("Dark")
 end)
@@ -154,12 +177,31 @@ define("Tab", function(_, w, h, state)
     return true, (state.disabled and set.Disabled) or (state.down and set.Down) or (state.hovered and set.Hover) or set.Normal
 end)
 
--- A section that opens (vgui/dcollapsiblecategory.lua): the header, and the body under it when it is open.
+-- A section that opens (vgui/dcollapsiblecategory.lua): the header, and the body under it when it is open. A title of a color of its own
+-- is the header of the skin, tinted.
 define("Collapsible", function(_, w, h, state)
-    if not use("PaintCollapsibleCategory", nil, w, h, state) then return false end
     local s = skin()
+    local list = s and s.tex and s.tex.CategoryList
+    if state.tint and list and list.Header then
+        list.Header(0, 0, w, math.min(h, state.header or 22), state.tint)
+        if h > (state.header or 22) and list.Inner then list.Inner(0, state.header or 22, w, h - (state.header or 22)) end
+        return true
+    end
+    if not use("PaintCollapsibleCategory", nil, w, h, state) then return false end
     local category = s.Colours and s.Colours.Category
     return true, category and (state.expanded and category.Header or category.Header_Closed) or nil
+end)
+
+-- A line of a list (the tool menu): the lines of the skin, lighter every other one. The text is the one of the lines of a list (listText,
+-- dark on those light lines): the text colors of the skin's categories are for other backgrounds and cannot be read on these.
+define("ListItem", function(_, w, h, state)
+    return use("PaintCategoryButton", nil, w, h, state)
+end)
+
+-- A list: the box of the skin
+define("Look", function(_, w, h, state)
+    if state.look == "list" then return use("PaintListView", nil, w, h, state) end
+    return false
 end)
 
 -- A table (vgui/dlistview.lua): the box, a line (lighter every other one, lit when chosen) with the text colors of the skin, and a
@@ -187,3 +229,28 @@ define("Slot", function(_, w, h, state)
     if state and (state.hovered or state.target) then box.Hovered(0, 0, w, h) end
     return true, labelColor("Dark")
 end)
+
+-- The F4 menu of DarkRP does not use its skin for its lists: a row is a black rounded box, with a gray square at the left for the model
+-- and a bar of the color of the job under the rest (cl_menuitem.lua: RoundedBox(4) black, RoundedBoxEx for the bar and the gray box,
+-- darkgray 50 when it cannot be chosen); a category is a rounded bar of its color (cl_categories.lua). The same here, for any list.
+local GRAY, DARKGRAY = Color(140, 140, 140, 255), Color(50, 50, 50, 255)
+
+Themes.SetPaint("darkrp", "ListItem", function(_, w, h, state)
+    state = state or {}
+    local base = state.disabled and DARKGRAY or ((state.hovered or state.selected) and Color(24, 24, 24, 255) or Color(0, 0, 0, 255))
+    draw.RoundedBox(4, 0, 0, w, h, base)
+    local barLeft = state.icon and h or 0
+    local bar = state.disabled and DARKGRAY or state.tint or (state.selected and Color(46, 114, 178, 255)) or Color(60, 60, 60, 255)
+    draw.RoundedBoxEx(4, barLeft, h - 10, w - barLeft, 10, bar, barLeft == 0, false, true, true)
+    if state.icon then draw.RoundedBoxEx(4, 0, 0, h, h, state.disabled and DARKGRAY or GRAY, true, false, true, false) end
+    return true, Color(255, 255, 255, 255)
+end)
+
+Themes.SetPaint("darkrp", "Collapsible", function(_, w, h, state)
+    state = state or {}
+    draw.RoundedBox(4, 0, 0, w, math.min(h, state.header or 40), state.tint or Color(74, 74, 74, 255))
+    return true, Color(255, 255, 255, 255)
+end)
+
+-- ...and its lists are the black rows above, not the light box of the skin
+Themes.SetPaint("darkrp", "Look", function() return false end)

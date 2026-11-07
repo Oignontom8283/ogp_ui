@@ -92,9 +92,16 @@ return function(T, Mock, root, coreRoot)
             { "text", "background", 4.5 }, { "textMuted", "background", 3.0 }, { "heading", "background", 3.0 },
             { "surfaceText", "surface", 4.5 }, { "surfaceText", "hover", 4.5 }, { "surfaceTextMuted", "surface", 3.0 },
             { "text", "surfaceAlt", 4.5 }, { "accentText", "accent", 3.0 }, { "accentText", "danger", 3.0 },
+            -- the body of a page of tabs or of a section, and a panel with the color of the controls
+            { "bodyText", "bodyBackground", 4.5 }, { "bodyTextMuted", "bodyBackground", 3.0 }, { "bodyHeading", "bodyBackground", 3.0 },
+            { "surfaceHeading", "surface", 3.0 },
+            -- a recessed area, and the lines of a list
+            { "insetText", "insetBackground", 4.5 }, { "insetTextMuted", "insetBackground", 3.0 }, { "insetHeading", "insetBackground", 3.0 },
+            { "listText", "listLine", 4.5 }, { "listText", "listLineAlt", 4.5 }, { "accentText", "listSelected", 3.0 },
         }
         -- the game's own skin has its own colors, which are not ours to change
-        local game = { ["gmod text background"] = true, ["gmod text surfaceAlt"] = true, ["gmod accentText accent"] = true }
+        local game = { ["gmod text background"] = true, ["gmod text surfaceAlt"] = true, ["gmod accentText accent"] = true,
+            ["gmod accentText listSelected"] = true }
         local failures = {}
         for _, theme in ipairs(Themes.List(true)) do
             local tokens = Themes.Resolve(theme.id)
@@ -106,6 +113,16 @@ return function(T, Mock, root, coreRoot)
             end
         end
         T.eq(table.concat(failures, "; "), "")
+    end)
+
+    T.test("a sound token is the path of a sound or nothing, and a theme gives its own", function()
+        local _, server = setup()
+        local Themes, Tokens = server.env.OGP.UI.Themes, server.env.OGP.UI.Tokens
+        T.eq(Tokens.Kind("soundClick"), "sound")
+        T.eq(Themes.Resolve("terminal").soundClick, "", "a theme that gives none has none")
+        T.eq(Themes.Resolve("gmod").soundClick, "garrysmod/ui_click.wav")
+        T.eq(Themes.Resolve("gmod").soundToggle, "garrysmod/ui_click.wav", "the sound of a box follows the click")
+        T.raises(function() Themes.Register("bad", { tokens = { soundClick = 5 } }) end, "path of a sound")
     end)
 
     T.test("a theme resolves every token: its own, then its base's, then the default", function()

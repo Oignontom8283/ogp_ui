@@ -37,6 +37,7 @@ Components.Register("Tabs", {
     AddTab = function(self, title)
         local page = UI.Create("Panel", self)
         page:SetLayout("stack", { gap = "gap", padding = "padding" })
+        page.OGPGround = "body"
         self._tabs[#self._tabs + 1] = { title = tostring(title), page = page }
         page:SetVisible(#self._tabs == self._selected)
         self:InvalidateLayout()
@@ -93,7 +94,8 @@ Components.Register("Tabs", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
-        local index = self:_TabAt(self:LocalCursorPos())
+        local index = self:_TabAt(self:GetCursor())
+        if index and index ~= self._selected then Components.Sound(self, "tab") end
         if index then self:SetSelected(index) end
     end,
 
@@ -125,8 +127,8 @@ Components.Register("Tabs", {
         if not Theme.Paint("TabControl", self, w, h - top, {}, 0, top) then
             draw.RoundedBox(0, 0, top - 1, w, 1, Theme.Color("border"))
         end
-        local mx, my = self:LocalCursorPos()
-        local hovered = self:IsHovered() and self:_TabAt(mx, my)
+        local mx, my = self:GetCursor()
+        local hovered = self:IsOver() and self:_TabAt(mx, my)
         local rects = self:_Rects()
         local textTop = Theme.Number("tabTextTop")
         local order = {}
@@ -164,12 +166,19 @@ Components.Register("Collapsible", {
         self._text, self._open = "", true
         self._content = UI.Create("Panel", self)
         self._content:SetLayout("stack", { gap = "gap" })
+        self._content.OGPGround = "body"
         self:SetMouseInputEnabled(true)
     end,
 
     SetText = function(self, text) self._text = tostring(text) end,
     GetText = function(self) return self._text end,
     GetContent = function(self) return self._content end,
+    -- The color of the title: a role of the theme ("accent", "danger"...) or a Color of your own (the category of a job, say).
+    SetTone = function(self, tone)
+        if not Components.IsTone(tone) then error("Collapsible: unknown tone '" .. tostring(tone) .. "'", 2) end
+        self._tone = tone
+    end,
+    GetTone = function(self) return self._tone end,
 
     -- Opens or closes it; `silent` does not call OnChange.
     SetOpen = function(self, open, silent)
@@ -183,13 +192,16 @@ Components.Register("Collapsible", {
     IsOpen = function(self) return self._open end,
 
     OnMousePressed = function(self, code)
-        local _, y = self:LocalCursorPos()
-        if code == MOUSE_LEFT and y < Theme.Number("controlHeight") then self:SetOpen(not self._open) end
+        local _, y = self:GetCursor()
+        if code == MOUSE_LEFT and y < Theme.Number("categoryHeight") then
+            Components.Sound(self, "toggle")
+            self:SetOpen(not self._open)
+        end
     end,
 
     GetPreferredSize = function(self)
         if self._prefW then return self._prefW, self._prefH end
-        local head = Theme.Number("controlHeight")
+        local head = Theme.Number("categoryHeight")
         local w = Draw.TextSize(self._text, "fontBody") + 3 * Theme.Number("padding") + 12
         if not self._open then return w, head end
         local cw, ch = self._content:GetPreferredSize()
@@ -197,7 +209,7 @@ Components.Register("Collapsible", {
     end,
 
     PerformLayout = function(self, w, h)
-        local head, pad = Theme.Number("controlHeight"), Theme.Number("padding")
+        local head, pad = Theme.Number("categoryHeight"), Theme.Number("padding")
         self._content:SetVisible(self._open)
         self._content:SetPos(pad, head + Theme.Number("gap"))
         local cw, ch = self._content:GetSize()
@@ -206,17 +218,21 @@ Components.Register("Collapsible", {
     end,
 
     Paint = function(self, w, h)
-        local head = Theme.Number("controlHeight")
-        local _, y = self:LocalCursorPos()
-        local hovered = self:IsHovered() and y < head
-        local drawn, native = Theme.Paint("Collapsible", self, w, self._open and h or head, { header = head, expanded = self._open, hovered = hovered })
+        local head = Theme.Number("categoryHeight")
+        local _, y = self:GetCursor()
+        local hovered = self:IsOver() and y < head
+        local tone = Components.ToneColor(self._tone)
+        local drawn, native = Theme.Paint("Collapsible", self, w, self._open and h or head,
+            { header = head, expanded = self._open, hovered = hovered, tint = tone })
         if drawn then
-            Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2, head / 2, native or "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2, head / 2, tone and Components.ReadableOn(tone) or native or "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             return
         end
-        Draw.Box(0, 0, w, head, hovered and "hover" or "surface", "border")
-        Draw.Text(self._open and "v" or ">", "fontBody", Theme.Number("padding"), head / 2, "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-        Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2 + 8, head / 2, "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        local fill = tone and (hovered and Components.Shade(tone, 1.12) or tone) or (hovered and "hover" or "surface")
+        local textColor = tone and Components.ReadableOn(tone) or "surfaceText"
+        Draw.Box(0, 0, w, head, fill, "border")
+        Draw.Text(self._open and "v" or ">", "fontBody", Theme.Number("padding"), head / 2, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2 + 8, head / 2, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end,
 })
 
@@ -257,9 +273,12 @@ Components.Register("Radio", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
-        local _, y = self:LocalCursorPos()
+        local _, y = self:GetCursor()
         local option = self:_RowAt(y)
-        if option then self:SetValue(option.id) end
+        if option then
+            if option.id ~= self._value then Components.Sound(self, "select") end
+            self:SetValue(option.id)
+        end
     end,
 
     GetPreferredSize = function(self)
@@ -272,8 +291,8 @@ Components.Register("Radio", {
     Paint = function(self, w, h)
         local rowH = Theme.Number("controlHeight")
         local size = rowH - 8
-        local _, my = self:LocalCursorPos()
-        local hovered = self:IsHovered() and self:_RowAt(my)
+        local _, my = self:GetCursor()
+        local hovered = self:IsOver() and self:_RowAt(my)
         for i, option in ipairs(self._options) do
             local y = (i - 1) * rowH + math.floor((rowH - size) / 2)
             -- a skin draws its own round box, 15 pixels wide
@@ -288,7 +307,7 @@ Components.Register("Radio", {
                     draw.RoundedBox((size - 2 * inset) / 2, inset, y + inset, size - 2 * inset, size - 2 * inset, Theme.Color("accent"))
                 end
             end
-            Draw.Text(option.label, "fontBody", boxSize + Theme.Number("checkGap"), (i - 1) * rowH + rowH / 2, "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Draw.Text(option.label, "fontBody", boxSize + Theme.Number("checkGap"), (i - 1) * rowH + rowH / 2, Draw.GroundColor(self, "text"), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
     end,
 })
@@ -358,9 +377,12 @@ Components.Register("Table", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
-        local _, y = self:LocalCursorPos()
+        local _, y = self:GetCursor()
         local row = self:_RowAt(y)
-        if row then self:SetValue(row.id) end
+        if row then
+            if row.id ~= self._value then Components.Sound(self, "select") end
+            self:SetValue(row.id)
+        end
     end,
 
     OnMouseWheeled = function(self, delta)
@@ -389,8 +411,8 @@ Components.Register("Table", {
         for i, column in ipairs(self._columns) do
             Draw.Text(column.title, "fontSmall", rects[i].x + pad, rowH / 2, colors[i] or "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
-        local _, my = self:LocalCursorPos()
-        local hovered = self:IsHovered() and self:_RowAt(my)
+        local _, my = self:GetCursor()
+        local hovered = self:IsOver() and self:_RowAt(my)
         local y = rowH
         for index = self._offset + 1, #self._rows do
             if y + rowH > h then break end
@@ -407,6 +429,126 @@ Components.Register("Table", {
                     color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             end
             y = y + rowH
+        end
+    end,
+})
+
+-- ListItem ------------------------------------------------------------------------------------------------------------------------
+-- A line of a list of things to choose: an icon, a title, a text on the right, a color bar. The lines of a list are lighter every
+-- other one, light up under the mouse, and one can be chosen. A theme draws them its own way: the lines of the game's tool menu,
+-- the black rows of DarkRP's F4 menu...
+--   UI.Create("ListItem", list, { Text = "Gun Dealer", Detail = "0/2", Tone = Color(255, 141, 0), Icon = "icon16/gun.png", OnClick = function() end })
+
+Components.Register("ListItem", {
+    Init = function(self)
+        self._text, self._detail, self._icon, self._tone = "", "", nil, nil
+        self._enabled, self._selected, self._alt = true, false, false
+        self:SetMouseInputEnabled(true)
+        self:SetCursor("hand")
+    end,
+
+    SetText = function(self, text) self._text = tostring(text) end,
+    GetText = function(self) return self._text end,
+    -- What is written on the right (a count, a price).
+    SetDetail = function(self, text) self._detail = tostring(text) end,
+    GetDetail = function(self) return self._detail end,
+    -- The path of a material, drawn in a square at the left.
+    SetIcon = function(self, path) self._icon = path and Material(path) or nil; self._iconPath = path end,
+    GetIcon = function(self) return self._iconPath end,
+    -- The color of the bar: a role of the theme or a Color of your own.
+    SetTone = function(self, tone)
+        if not Components.IsTone(tone) then error("ListItem: unknown tone '" .. tostring(tone) .. "'", 2) end
+        self._tone = tone
+    end,
+    GetTone = function(self) return self._tone end,
+    SetEnabled = function(self, enabled) self._enabled = enabled ~= false end,
+    IsEnabled = function(self) return self._enabled end,
+    -- Chosen: lit up. `silent` does not call OnChange.
+    SetSelected = function(self, selected, silent)
+        selected = selected == true
+        if selected == self._selected then return end
+        self._selected = selected
+        if not silent then Components.Fire(self, "OnChange", selected) end
+    end,
+    IsSelected = function(self) return self._selected end,
+
+    -- A line is lighter every other one: the place among the lines of the list decides, unless it was set.
+    SetAlt = function(self, alt) self._altSet, self._alt = true, alt == true end,
+    _IsAlt = function(self)
+        if self._altSet then return self._alt end
+        local parent, index = self:GetParent(), 0
+        if not IsValid(parent) then return false end
+        for _, child in ipairs(parent:GetChildren()) do
+            if child == self then break end
+            if child.ComponentName == "ListItem" and child:IsVisible() then index = index + 1 end
+        end
+        return index % 2 == 1
+    end,
+
+    DoClick = function(self) Components.Fire(self, "OnClick") end,
+
+    OnMouseReleased = function(self, code)
+        if code ~= MOUSE_LEFT or not self._pressed then return end
+        self._pressed = false
+        self:CaptureMouse(false)
+        if self._enabled and self:IsOver() then
+            Components.Sound(self, "select")
+            self:DoClick()
+        end
+    end,
+    OnMousePressed = function(self, code)
+        if code == MOUSE_LEFT and self._enabled then
+            self._pressed = true
+            self:CaptureMouse(true)
+        end
+    end,
+    OnCursorEntered = function(self)
+        if self._enabled then Components.Sound(self, "hover") end
+    end,
+
+    GetPreferredSize = function(self)
+        if self._prefW then return self._prefW, self._prefH end
+        local height = Theme.Number("listItemHeight")
+        local w = Draw.TextSize(self._text, "fontBody") + Draw.TextSize(self._detail, "fontBody") + 3 * Theme.Number("padding") + (self._icon and height or 0)
+        return w, height
+    end,
+
+    Paint = function(self, w, h)
+        local tone = Components.ToneColor(self._tone)
+        local state = { alt = self:_IsAlt(), selected = self._selected, hovered = self:IsOver(), disabled = not self._enabled,
+            down = self._pressed, tint = tone, icon = self._icon ~= nil }
+        local drawn, native = Theme.Paint("ListItem", self, w, h, state)
+        local textColor
+        if drawn then
+            textColor = native or "listText"
+        else
+            local fill = "listLine"
+            if not self._enabled then fill = "surfaceAlt"
+            elseif self._selected then fill = "listSelected"
+            elseif self._pressed then fill = "pressed"
+            elseif state.hovered then fill = "hover"
+            elseif state.alt then fill = "listLineAlt" end
+            draw.RoundedBox(0, 0, 0, w, h, Draw.Color(fill))
+            if tone then
+                draw.RoundedBox(0, 0, h - 3, w, 3, tone)
+            end
+            textColor = self._selected and "accentText" or (self._enabled and "listText" or "surfaceTextMuted")
+        end
+        local pad, left = Theme.Number("padding"), 0
+        if self._icon then
+            local size = math.min(h - 4, 32)
+            surface.SetMaterial(self._icon)
+            surface.SetDrawColor(255, 255, 255, self._enabled and 255 or 120)
+            surface.DrawTexturedRect(2, (h - size) / 2, size, size)
+            left = size + 4
+        end
+        if Theme.Number("listTextAlign") == 1 then
+            Draw.Text(self._text, "fontBody", left + (w - left - (self._detail ~= "" and Draw.TextSize(self._detail, "fontBody") + pad or 0)) / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        else
+            Draw.Text(self._text, "fontBody", left + pad, h / 2, textColor, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
+        if self._detail ~= "" then
+            Draw.Text(self._detail, "fontBody", w - pad, h / 2, textColor, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER)
         end
     end,
 })

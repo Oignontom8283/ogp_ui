@@ -153,6 +153,334 @@ return function(T, Mock, root, coreRoot)
         T.falsy(string.find(client:Text(), "failed", 1, true))
     end)
 
+    -- The ground the text is written on --------------------------------------------------------------------------------------------
+
+    local function textColorOf(client, label)
+        client:ClearDrawn()
+        label:Paint(100, 20)
+        for _, d in ipairs(client.drawn) do if d[1] == "text" then return d[6] end end
+    end
+
+    T.test("text is written for what it is on: the window, the body of a page or a section, a panel of the controls", function()
+        local _, client, UI = setup()
+        UI.Theme.SetActive("gmod")
+        local tokens = UI.Themes.Resolve("gmod")
+        local function same(c, token) return c.r == token.r and c.g == token.g and c.b == token.b end
+
+        local plain = UI.Create("Label", nil, { Text = "plain", Size = { 100, 20 } })
+        local tabs = UI.Create("Tabs", nil, { Size = { 300, 200 } })
+        local inPage = UI.Create("Label", tabs:AddTab("A"), { Text = "page", Size = { 100, 20 } })
+        local section = UI.Create("Collapsible", nil, { Text = "S", Size = { 200, 80 } })
+        local inSection = UI.Create("Label", section:GetContent(), { Text = "section", Size = { 100, 20 } })
+        local box = UI.Create("Panel", nil, { Size = { 200, 40 } })
+        box:SetBackground("surface", "border")
+        local onSurface = UI.Create("Label", box, { Text = "surface", Size = { 100, 20 } })
+        local muted = UI.Create("Label", tabs:GetPage(1), { Text = "muted", ColorToken = "textMuted", Size = { 100, 20 } })
+        local accent = UI.Create("Label", tabs:GetPage(1), { Text = "accent", ColorToken = "accent", Size = { 100, 20 } })
+
+        T.truthy(same(textColorOf(client, plain), tokens.text), "on the window: the text color")
+        T.truthy(same(textColorOf(client, inPage), tokens.bodyText), "on the body of a page: the dark text of the game's theme")
+        T.truthy(same(textColorOf(client, inSection), tokens.bodyText), "in a section too")
+        T.truthy(same(textColorOf(client, onSurface), tokens.surfaceText), "on a panel of the controls: the text of the controls")
+        T.truthy(same(textColorOf(client, muted), tokens.bodyTextMuted), "muted text follows the ground as well")
+        T.truthy(same(textColorOf(client, accent), tokens.accent), "another color is kept")
+        T.falsy(same(tokens.bodyText, tokens.text), "and they are not the same colors in that theme")
+
+        UI.Theme.SetActive("terminal")
+        local terminal = UI.Themes.Resolve("terminal")
+        T.truthy(same(textColorOf(client, inPage), terminal.text), "a theme that does not give them has the same text everywhere")
+    end)
+
+    -- Sounds ------------------------------------------------------------------------------------------------------------------------
+
+    local function played(client) return table.concat(client.sounds, ",") end
+
+    T.test("the components play the sounds of the theme when the player uses them, and none in a theme without sounds", function()
+        local _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        local button = UI.Create("Button", nil, { Text = "x", Size = { 100, 26 } })
+        local function press(panel)
+            local sx, sy = panel:LocalToScreen(3, 3)
+            client:MoveMouse(sx, sy)
+            panel:OnMousePressed(env.MOUSE_LEFT)
+            panel:OnMouseReleased(env.MOUSE_LEFT)
+        end
+        press(button)
+        T.eq(played(client), "", "the default theme has no sounds")
+
+        UI.Theme.SetActive("gmod")
+        press(button)
+        T.eq(played(client), "garrysmod/ui_click.wav", "the game's theme: the click of the game's menus")
+
+        client.sounds = {}
+        button:OnCursorEntered()
+        T.eq(played(client), "garrysmod/ui_hover.wav")
+        client.sounds = {}
+        button:SetEnabled(false)
+        button:OnCursorEntered()
+        press(button)
+        T.eq(played(client), "", "a button that is off is silent")
+    end)
+
+    T.test("a component, or a panel above it, gives its own sounds, or none", function()
+        local _, client, UI, env = setup()
+        UI.Theme.SetActive("gmod")
+        local box = UI.Create("Panel", nil, { Size = { 300, 100 } })
+        local button = UI.Create("Button", box, { Text = "x", Size = { 100, 26 } })
+        local function click()
+            client.sounds = {}
+            local sx, sy = button:LocalToScreen(3, 3)
+            client:MoveMouse(sx, sy)
+            button:OnMousePressed(env.MOUSE_LEFT)
+            button:OnMouseReleased(env.MOUSE_LEFT)
+            return played(client)
+        end
+        box:SetSounds({ click = "buttons/button14.wav" })
+        T.eq(click(), "buttons/button14.wav", "what is in a panel has the sounds the panel gave")
+        button:SetSounds({ click = "ambient/water/drip1.wav" })
+        T.eq(click(), "ambient/water/drip1.wav", "its own come first")
+        button:SetSounds({ click = false })
+        T.eq(click(), "", "false is no sound")
+        button:SetSounds(nil)
+        box:SetSounds({ hover = false })
+        T.eq(click(), "garrysmod/ui_click.wav", "an event that is not given has the sound of the theme")
+        T.raises(function() button:SetSounds({ clik = "x.wav" }) end, "unknown sound event")
+    end)
+
+    T.test("the player can turn the sounds of the interface off, and it is remembered", function()
+        local _, client, UI, env = setup()
+        UI.Theme.SetActive("gmod")
+        local button = UI.Create("Button", nil, { Text = "x", Size = { 100, 26 } })
+        UI.Sound.SetEnabled(false)
+        button:OnCursorEntered()
+        T.eq(played(client), "")
+        T.eq(UI.Prefs.Get("sounds", "enabled"), false)
+        UI.Sound.SetEnabled(true)
+        button:OnCursorEntered()
+        T.eq(played(client), "garrysmod/ui_hover.wav")
+    end)
+
+    T.test("a part of the interface with a theme of its own plays the sounds of that theme", function()
+        local _, client, UI, env = setup()
+        local box = UI.Create("Panel", nil, { Size = { 200, 60 } })
+        local button = UI.Create("Button", box, { Text = "x", Size = { 100, 26 } })
+        button:OnCursorEntered()
+        T.eq(played(client), "", "the theme being shown has none")
+        box:SetTheme("gmod")
+        button:OnCursorEntered()
+        T.eq(played(client), "garrysmod/ui_hover.wav", "but this part has the sounds of its own")
+    end)
+
+    T.test("tabs, sections, radio buttons, tables and slots play a sound for what the player does", function()
+        local _, client, UI, env = setup()
+        UI.Theme.SetActive("gmod")
+        local function press(panel, x, y)
+            local sx, sy = panel:LocalToScreen(x, y)
+            client:MoveMouse(sx, sy)
+            panel:OnMousePressed(env.MOUSE_LEFT)
+            if panel.OnMouseReleased then panel:OnMouseReleased(env.MOUSE_LEFT) end
+        end
+        local tabs = UI.Create("Tabs", nil, { Size = { 300, 200 } })
+        tabs:AddTab("First")
+        tabs:AddTab("Second")
+        tabs:InvalidateLayout(true)
+        local rects = tabs:_Rects()
+        client.sounds = {}
+        press(tabs, rects[2].x + 5, 5)
+        T.eq(played(client), "garrysmod/ui_click.wav", "another tab")
+        client.sounds = {}
+        press(tabs, rects[2].x + 5, 5)
+        T.eq(played(client), "", "the tab that is already shown: nothing")
+
+        local box = UI.Create("Collapsible", nil, { Text = "S", Size = { 200, 80 } })
+        client.sounds = {}
+        press(box, 20, 5)
+        T.eq(played(client), "garrysmod/ui_click.wav")
+
+        local radio = UI.Create("Radio", nil, { Options = { "a", "b" }, Value = "a", Size = { 100, 60 } })
+        client.sounds = {}
+        press(radio, 10, UI.Theme.Number("controlHeight") + 3)
+        T.eq(played(client), "garrysmod/ui_click.wav", "a radio button chosen")
+        client.sounds = {}
+        press(radio, 10, UI.Theme.Number("controlHeight") + 3)
+        T.eq(played(client), "", "the one that is already chosen: nothing")
+
+        local slot = UI.Create("ItemSlot", nil, { Size = { 60, 60 }, Group = "g" })
+        slot:SetItem({ id = "x", name = "X" }, true)
+        client.sounds = {}
+        press(slot, 10, 10)
+        T.eq(played(client), "garrysmod/ui_click.wav", "an item picked up")
+    end)
+
+    T.test("a window plays a sound when it opens and when it closes", function()
+        local _, client, UI = setup()
+        UI.Theme.SetActive("gmod")
+        local window = UI.Windows.Create("demo.sound", { width = 300, height = 200 })
+        window:Open()
+        window:Close()
+        T.eq(played(client), "garrysmod/ui_return.wav", "the game's theme has a sound for closing and none for opening")
+        window:SetSounds({ open = "buttons/button1.wav" })
+        client.sounds = {}
+        window:Open()
+        T.eq(played(client), "buttons/button1.wav")
+    end)
+
+    -- Looks and lists ---------------------------------------------------------------------------------------------------------------
+
+    T.test("an area has a look: recessed, glass or a list, and the text on it has the colors that can be read there", function()
+        local _, client, UI = setup()
+        UI.Theme.SetActive("gmod")
+        local tokens = UI.Themes.Resolve("gmod")
+        local function same(c, o) return c.r == o.r and c.g == o.g and c.b == o.b end
+        local function textOf(label)
+            client:ClearDrawn()
+            label:Paint(100, 20)
+            for _, d in ipairs(client.drawn) do if d[1] == "text" then return d[6] end end
+        end
+        local inset = UI.Create("Panel", nil, { Size = { 200, 60 } })
+        inset:SetLook("inset")
+        T.eq(inset:GetLook(), "inset")
+        local onInset = UI.Create("Label", inset, { Text = "log", Size = { 100, 20 } })
+        T.truthy(same(textOf(onInset), tokens.insetText), "the text of a recess")
+
+        local list = UI.Create("Panel", nil, { Size = { 200, 60 } })
+        list:SetLook("list")
+        T.truthy(same(textOf(UI.Create("Label", list, { Text = "line", Size = { 100, 20 } })), tokens.surfaceText), "the text of a list is the one of the controls")
+
+        local glass = UI.Create("Panel", nil, { Size = { 200, 60 } })
+        glass:SetLook("glass")
+        T.truthy(same(textOf(UI.Create("Label", glass, { Text = "over the game", Size = { 100, 20 } })), tokens.text), "on glass, the light text of the window")
+
+        inset:SetLook("default")
+        T.eq(inset:GetLook(), nil)
+        T.eq(inset.OGPGround, nil)
+        T.raises(function() inset:SetLook("shiny") end, "unknown look")
+    end)
+
+    T.test("every look is drawn in every theme, and the theme decides how", function()
+        local _, client, UI = setup()
+        for _, theme in ipairs(UI.Themes.List(true)) do
+            UI.Theme.SetActive(theme.id)
+            for _, look in ipairs({ "inset", "glass", "list" }) do
+                local panel = UI.Create("Panel", nil, { Size = { 100, 40 } })
+                panel:SetLook(look)
+                client:ClearDrawn()
+                panel:Paint(100, 40)
+                T.truthy(#client.drawn > 0, theme.id .. ": " .. look .. " draws")
+            end
+        end
+        local function fillOf(look)
+            local panel = UI.Create("Panel", nil, { Size = { 100, 40 } })
+            panel:SetLook(look)
+            client:ClearDrawn()
+            panel:Paint(100, 40)
+            local fill
+            for _, d in ipairs(client.drawn) do if d[1] == "box" then fill = d[6] end end
+            return fill
+        end
+        UI.Theme.SetActive("gmod")
+        local gmodInset = fillOf("inset")
+        UI.Theme.SetActive("darkrp")
+        local darkrpInset = fillOf("inset")
+        T.truthy(gmodInset.r ~= darkrpInset.r, "each theme has its own recess: the console's grey, DarkRP's black")
+        T.eq(darkrpInset.r, 0)
+        T.eq(#UI.Theme.FailedPainters(), 0)
+    end)
+
+    T.test("the lines of a list are lighter every other one, light up when chosen, and take the color of their bar", function()
+        local _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        local list = UI.Create("Panel", nil, { Size = { 300, 120 } })
+        local mine = env.Color(255, 141, 0)
+        local clicks, changes = 0, {}
+        local a = UI.Create("ListItem", list, { Text = "One", Detail = "0/2", Tone = mine, Size = { 300, 26 }, OnClick = function() clicks = clicks + 1 end })
+        local b = UI.Create("ListItem", list, { Text = "Two", Size = { 300, 26 } })
+        local c = UI.Create("ListItem", list, { Text = "Three", Size = { 300, 26 } })
+        T.eq(a:_IsAlt(), false)
+        T.eq(b:_IsAlt(), true, "the second line is the other color")
+        T.eq(c:_IsAlt(), false)
+        b:SetAlt(false)
+        T.eq(b:_IsAlt(), false, "unless it was said")
+        T.eq(a:GetDetail(), "0/2")
+
+        local function boxes(item)
+            client:ClearDrawn()
+            item:Paint(300, 26)
+            local out = {}
+            for _, d in ipairs(client.drawn) do if d[1] == "box" then out[#out + 1] = d[6] end end
+            return out
+        end
+        local tokens = UI.Themes.Resolve(UI.Theme.GetId())
+        T.eq(boxes(a)[1].r, tokens.listLine.r, "a line")
+        T.eq(boxes(a)[2].g, 141, "and its bar of the color it was given")
+        c:SetAlt(true)
+        T.eq(boxes(c)[1].r, tokens.listLineAlt.r, "every other line")
+        a.OnChange = function(_, selected) changes[#changes + 1] = selected end
+        a:SetSelected(true)
+        T.eq(changes[1], true)
+        T.eq(boxes(a)[1].r, tokens.listSelected.r, "the line that is chosen")
+        a:SetSelected(false, true)
+        T.eq(#changes, 1, "silent does not call OnChange")
+
+        local sx, sy = a:LocalToScreen(3, 3)
+        client:MoveMouse(sx, sy)
+        a:OnMousePressed(env.MOUSE_LEFT)
+        a:OnMouseReleased(env.MOUSE_LEFT)
+        T.eq(clicks, 1)
+        a:SetEnabled(false)
+        a:OnMousePressed(env.MOUSE_LEFT)
+        a:OnMouseReleased(env.MOUSE_LEFT)
+        T.eq(clicks, 1, "a line that cannot be chosen")
+        T.raises(function() a:SetTone("blue") end, "unknown tone")
+    end)
+
+    T.test("a line of a list is drawn with the F4 look of DarkRP in that theme: black, a gray square for the icon, a bar of its color", function()
+        local _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        UI.Theme.SetActive("darkrp")
+        T.eq(UI.Theme.Number("listItemHeight"), 52)
+        local item = UI.Create("ListItem", nil, { Text = "Gun Dealer", Detail = "0/2", Tone = env.Color(255, 141, 0), Icon = "icon16/gun.png", Size = { 300, 52 } })
+        client:ClearDrawn()
+        item:Paint(300, 52)
+        local boxes = {}
+        for _, d in ipairs(client.drawn) do if d[1] == "box" then boxes[#boxes + 1] = d end end
+        T.eq(boxes[1][6].r, 0, "the row is black")
+        T.eq(boxes[2][6].g, 141, "with the bar of the job color")
+        T.eq(boxes[2][3], 52 - 10, "ten high at the bottom")
+        T.eq(boxes[2][2], 52, "starting after the square of the icon")
+        T.eq(boxes[3][6].r, 140, "and the gray square of the model at the left")
+        item:SetEnabled(false)
+        client:ClearDrawn()
+        item:Paint(300, 52)
+        local grey
+        for _, d in ipairs(client.drawn) do if d[1] == "box" then grey = d[6] break end end
+        T.eq(grey.r, 50, "a line that cannot be chosen is dark gray")
+        T.eq(UI.Theme.Number("listTextAlign"), 1, "its text is in the middle")
+    end)
+
+    T.test("a section can have a title of a color of its own, like a category of jobs", function()
+        local _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        local box = UI.Create("Collapsible", nil, { Text = "Citizens", Size = { 300, 80 } })
+        local green = env.Color(0, 107, 0)
+        box:SetTone(green)
+        T.eq(box:GetTone(), green)
+        client:ClearDrawn()
+        box:Paint(300, 80)
+        local first
+        for _, d in ipairs(client.drawn) do if d[1] == "box" then first = d[6] end end
+        T.eq(first.g, 107, "the title bar has that color")
+        UI.Theme.SetActive("darkrp")
+        T.eq(UI.Theme.Number("categoryHeight"), 40, "DarkRP's categories are 40 high")
+        client:ClearDrawn()
+        box:Paint(300, 80)
+        local bar
+        for _, d in ipairs(client.drawn) do if d[1] == "box" then bar = d break end end
+        T.eq(bar[6].g, 107, "in DarkRP too, in a bar of that color")
+        T.eq(bar[5], 40)
+        T.raises(function() box:SetTone("purple") end, "unknown tone")
+    end)
+
     -- Collapsible -----------------------------------------------------------------------------------------------------------
 
     T.test("a collapsible section opens and closes when its title is pressed, and takes the room of what it shows", function()

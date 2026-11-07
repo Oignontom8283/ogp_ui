@@ -64,7 +64,7 @@ Components.Register("Scroll", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT or not self:IsScrollable() then return end
-        local x, y = self:LocalCursorPos()
+        local x, y = self:GetCursor()
         if x < self:GetWide() - Theme.Number("scrollWidth") - 2 then return end
         local thumbY, thumbH = self:GetThumb()
         if y >= thumbY and y < thumbY + thumbH then
@@ -72,7 +72,7 @@ Components.Register("Scroll", {
         else
             self._grab = thumbH / 2
         end
-        self:MouseCapture(true)
+        self:CaptureMouse(true)
         self:_DragTo(y)
     end,
 
@@ -90,7 +90,7 @@ Components.Register("Scroll", {
     OnMouseReleased = function(self, code)
         if code ~= MOUSE_LEFT or not self._grab then return end
         self._grab = nil
-        self:MouseCapture(false)
+        self:CaptureMouse(false)
     end,
 
     Paint = function(self, w, h)
@@ -98,7 +98,7 @@ Components.Register("Scroll", {
         if not thumbY then return end
         local x = w - Theme.Number("scrollWidth")
         if Theme.Paint("ScrollBar", self, Theme.Number("scrollWidth"), h, {}, x, 0) then
-            Theme.Paint("ScrollGrip", self, Theme.Number("scrollWidth"), thumbH, { down = self._grab ~= nil, hovered = self:IsHovered() }, x, thumbY)
+            Theme.Paint("ScrollGrip", self, Theme.Number("scrollWidth"), thumbH, { down = self._grab ~= nil, hovered = self:IsOver() }, x, thumbY)
             return
         end
         draw.RoundedBox(2, x, 0, Theme.Number("scrollWidth"), h, Theme.Color("surface"))

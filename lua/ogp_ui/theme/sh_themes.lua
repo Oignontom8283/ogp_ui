@@ -162,6 +162,15 @@ Themes.Register("gmod", {
         background = rgb(108, 111, 114), surface = rgb(227, 227, 227), surfaceAlt = rgb(120, 123, 125), border = rgb(50, 50, 50),
         text = rgb(209, 209, 209), textMuted = rgb(209, 209, 209, 130), surfaceText = rgb(82, 82, 82),
         surfaceTextMuted = rgb(110, 110, 110), heading = rgb(240, 240, 240),
+        -- the looks of the game's interface: the console's recessed text (77, 79, 82), the spawn menu's dark glass, the tool menu's list
+        insetBackground = rgb(77, 79, 82), glassBackground = rgb(29, 33, 37, 200),
+        listLine = rgb(255, 255, 255), listLineAlt = rgb(237, 237, 237), listSelected = rgb(0, 168, 255), listText = rgb(30, 30, 30),
+        listItemHeight = 18, categoryHeight = 22,
+        -- the sounds of the game's own menus
+        soundClick = "garrysmod/ui_click.wav", soundHover = "garrysmod/ui_hover.wav", soundClose = "garrysmod/ui_return.wav",
+        -- the body of a page is the grey of the frame of the tabs over the window (157, 161, 165 at 60% over 108, 111, 114): dark text on it
+        bodyBackground = rgb(137, 141, 145), bodyText = rgb(10, 10, 10), bodyTextMuted = rgb(40, 40, 40), bodyHeading = rgb(10, 10, 10),
+        surfaceHeading = rgb(30, 100, 170),
         -- the tabs of the game (vgui/dpropertysheet.lua): 28 high, the others 20, overlapping by 5, the text 10 in and 4 down
         tabHeight = 28, tabLift = 8, tabOverlap = 5, tabPadding = 10, tabTextTop = 4, tabsInset = 8,
         accent = rgb(84, 178, 245), accentText = rgb(255, 255, 255),
@@ -184,6 +193,11 @@ Themes.Register("darkrp", {
         background = rgb(35, 35, 35), surface = rgb(59, 59, 59), surfaceAlt = rgb(28, 28, 28), border = rgb(10, 10, 10),
         text = rgb(255, 255, 255), textMuted = rgb(170, 170, 170), surfaceText = rgb(255, 255, 255), surfaceTextMuted = rgb(175, 175, 175),
         accent = rgb(46, 114, 178), accentText = rgb(255, 255, 255), heading = rgb(255, 255, 255),
+        -- the F4 menu: black recesses and rows (cl_menuitem.lua), the dark window glass (35, 35, 35 at 60%), categories 40 high, rows 52
+        insetBackground = rgb(0, 0, 0), glassBackground = rgb(35, 35, 35, 153),
+        listLine = rgb(0, 0, 0), listLineAlt = rgb(0, 0, 0), listSelected = rgb(46, 114, 178), listText = rgb(255, 255, 255),
+        listItemHeight = 52, categoryHeight = 40, listTextAlign = 1,
+        soundClick = "garrysmod/ui_click.wav", soundHover = "garrysmod/ui_hover.wav", soundClose = "garrysmod/ui_return.wav",
         hover = rgb(82, 82, 82), pressed = rgb(24, 24, 24), danger = rgb(200, 60, 50), overlay = rgb(20, 20, 20, 190), shadow = rgb(0, 0, 0, 110),
         radius = 4, borderWidth = 1, padding = 5, gap = 4, controlHeight = 22, titleHeight = 24, handleSize = 5,
         closeWidth = 31, closeInset = 4, titleInset = 8, controlInset = 8, checkGap = 9, scrollWidth = 15,
@@ -200,6 +214,8 @@ Themes.Register("light", {
         background = rgb(235, 235, 238), surface = rgb(250, 250, 252), surfaceAlt = rgb(222, 222, 228), border = rgb(170, 170, 182),
         text = rgb(30, 30, 35), textMuted = rgb(110, 110, 122), accent = rgb(52, 120, 200), accentText = rgb(255, 255, 255),
         hover = rgb(214, 214, 222), pressed = rgb(196, 196, 206), overlay = rgb(255, 255, 255, 205), shadow = rgb(0, 0, 0, 60),
+        insetBackground = rgb(226, 227, 233), insetText = rgb(30, 30, 35), insetTextMuted = rgb(110, 110, 122), insetHeading = rgb(52, 120, 200),
+        glassBackground = rgb(255, 255, 255, 170), listLine = rgb(255, 255, 255), listLineAlt = rgb(240, 240, 245),
     },
 })
 
@@ -211,6 +227,7 @@ Themes.Register("terminal", {
         text = rgb(60, 255, 60), textMuted = rgb(0, 150, 0), accent = rgb(0, 255, 70), accentText = rgb(0, 12, 0),
         hover = rgb(0, 62, 0), pressed = rgb(0, 96, 0), danger = rgb(255, 70, 40), success = rgb(60, 255, 60),
         warning = rgb(255, 200, 0), overlay = rgb(0, 16, 0, 205), shadow = rgb(0, 0, 0, 0),
+        insetBackground = rgb(0, 6, 0), glassBackground = rgb(0, 16, 0, 200),
         radius = 0, gap = 4, controlHeight = 24, titleHeight = 24, checkGap = 4,
         fontBody = { name = "Courier New", size = 16, weight = 500 },
         fontTitle = { name = "Courier New", size = 17, weight = 800 },

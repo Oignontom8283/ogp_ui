@@ -92,6 +92,131 @@ local function scoped(fn)
     end
 end
 
+-- The ground under a panel -------------------------------------------------------------------------------------------------------
+
+-- What a panel is drawn on: "window" (the dark body of a window, by default), "body" (the body of a page of tabs or of a section that
+-- opens) or "surface" (a panel with the color of the controls). It decides the color of the text written on it.
+local GROUNDS = {
+    window = { text = "text", textMuted = "textMuted", heading = "heading" },
+    inset = { text = "insetText", textMuted = "insetTextMuted", heading = "insetHeading" },
+    body = { text = "bodyText", textMuted = "bodyTextMuted", heading = "bodyHeading" },
+    surface = { text = "surfaceText", textMuted = "surfaceTextMuted", heading = "surfaceHeading" },
+}
+
+function Components.GroundOf(panel)
+    local steps = 0
+    while IsValid(panel) and steps < 64 do
+        local ground = panel.OGPGround
+        if ground then return ground end
+        panel = panel.OGPOwner or panel:GetParent()
+        steps = steps + 1
+    end
+    return "window"
+end
+
+-- The color token to write with: the text, muted text and heading tokens become the ones of the ground the panel is on; any other
+-- color (a token like "accent" or "danger", or a Color) is kept.
+function Draw.GroundColor(panel, token)
+    local ground = GROUNDS[Components.GroundOf(panel)]
+    return ground and ground[token] or token
+end
+
+-- A cursor of its own ---------------------------------------------------------------------------------------------------------------
+
+-- A tree drawn in the world (UI.World with interact = true) has no mouse of the game: the player aims at it, and the surface holds a
+-- cursor (OGPCursor), the panel that is under it (OGPHover) and the panel that holds the mouse (OGPCaptured). The panel that holds
+-- them is the virtual root. Everything under it asks its cursor from the root instead of from the game.
+function Components.VirtualRoot(panel)
+    local steps = 0
+    while IsValid(panel) and steps < 64 do
+        if panel.OGPVirtual then return panel end
+        panel = panel.OGPOwner or panel:GetParent()
+        steps = steps + 1
+    end
+    return nil
+end
+
+-- Tones: the color of a button, a bar... --------------------------------------------------------------------------------------------
+
+-- A thing that has a color takes it from the theme by its role, or from the developer as a color of their own:
+--   default            what the theme gives it (nil here)
+--   accent, danger, success, warning   the color the theme gives to that role
+--   Color(255, 140, 0) a color of their own, which a theme that draws with the textures of a skin applies on them as well
+local ROLES = { accent = true, danger = true, success = true, warning = true }
+
+function Components.ToneColor(tone)
+    if tone == nil or tone == "default" then return nil end
+    if type(tone) == "string" then
+        if not ROLES[tone] then
+            error("unknown tone '" .. tone .. "' (default, accent, danger, success, warning, or a Color)", 3)
+        end
+        return Theme.Color(tone)
+    end
+    return tone
+end
+
+function Components.IsTone(tone)
+    return tone == nil or tone == "default" or ROLES[tone] == true or (type(tone) == "table" and tone.r ~= nil)
+end
+
+local function channel(v) return math.max(0, math.min(255, math.floor(v + 0.5))) end
+
+-- A color lighter (factor above 1) or darker (below 1).
+function Components.Shade(color, factor)
+    return Color(channel(color.r * factor), channel(color.g * factor), channel(color.b * factor), color.a)
+end
+
+-- The text color that can be read on a color: white or almost black.
+function Components.ReadableOn(color)
+    local function lin(c) c = c / 255 return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+    local lum = 0.2126 * lin(color.r) + 0.7152 * lin(color.g) + 0.0722 * lin(color.b)
+    return lum > 0.4 and Color(10, 10, 10) or Color(255, 255, 255)
+end
+
+-- Sounds ------------------------------------------------------------------------------------------------------------------------------
+
+-- The player can turn the sounds of the interface off (kept on their computer).
+UI.Sound = UI.Sound or {}
+UI.Sound.Enabled = UI.Prefs.Get("sounds", "enabled", true) ~= false
+function UI.Sound.SetEnabled(on)
+    UI.Sound.Enabled = on == true
+    UI.Prefs.Set("sounds", "enabled", on == true)
+end
+
+local SOUND_TOKENS = {
+    click = "soundClick", hover = "soundHover", toggle = "soundToggle", select = "soundSelect", tab = "soundTab",
+    drop = "soundDrop", open = "soundOpen", close = "soundClose", error = "soundError",
+}
+Components.SoundEvents = {}
+for event in pairs(SOUND_TOKENS) do Components.SoundEvents[#Components.SoundEvents + 1] = event end
+table.sort(Components.SoundEvents)
+
+-- The sound of an event for a panel: the one the panel gave (SetSounds), or one of the panels it is inside of, or the one of the
+-- theme it is drawn with. A sound given as false is no sound at all.
+function Components.SoundFor(panel, event)
+    local token = SOUND_TOKENS[event]
+    if not token then error("unknown sound event '" .. tostring(event) .. "' (" .. table.concat(Components.SoundEvents, ", ") .. ")", 2) end
+    local steps, p = 0, panel
+    while IsValid(p) and steps < 64 do
+        local own = p.OGPSounds and p.OGPSounds[event]
+        if own ~= nil then return own or nil end
+        p = p.OGPOwner or p:GetParent()
+        steps = steps + 1
+    end
+    local theme = Components.ThemeOf(panel)
+    local previous = Theme.Enter(theme)
+    local path = Theme.Sound(token)
+    Theme.Leave(previous)
+    return path ~= "" and path or nil
+end
+
+-- Plays the sound of an event for a panel (what the player did on it).
+function Components.Sound(panel, event)
+    if not UI.Sound.Enabled then return end
+    local path = Components.SoundFor(panel, event)
+    if path then surface.PlaySound(path) end
+end
+
 -- Registering ----------------------------------------------------------------------------------------------------------
 
 -- The methods of a component and of everything it is built on, the base first.
@@ -258,6 +383,44 @@ Components.Register("Base", {
         self:InvalidateLayout(true)
     end,
 
+    -- The sounds of this component and what is inside it: { click = "buttons/button14.wav", hover = false }. An event that is not
+    -- here has the sound of the theme; false is no sound. Events: click, hover, toggle, select, tab, drop, open, close, error.
+    SetSounds = function(self, sounds)
+        for event in pairs(sounds or {}) do Components.SoundFor(self, event) end -- an unknown event is an error
+        self.OGPSounds = sounds
+    end,
+    GetSounds = function(self) return self.OGPSounds end,
+
+    -- Where the cursor is, in the coordinates of this component: the mouse of the game, or the cursor of the world surface it is on.
+    GetCursor = function(self)
+        local root = Components.VirtualRoot(self)
+        if not root then return self:LocalCursorPos() end
+        local cursor = root.OGPCursor
+        if not cursor then return -10000, -10000 end
+        local x, y, p, steps = cursor.x, cursor.y, self, 0
+        while IsValid(p) and p ~= root and steps < 64 do
+            local px, py = p:GetPos()
+            x, y = x - px, y - py
+            p = p:GetParent()
+            steps = steps + 1
+        end
+        return x, y
+    end,
+
+    -- Is the cursor on this component (and not on something above it)?
+    IsOver = function(self)
+        local root = Components.VirtualRoot(self)
+        if not root then return self:IsHovered() end
+        return root.OGPHover == self
+    end,
+
+    -- Holds the mouse until it is let go (a slider being dragged): the mouse of the game, or the cursor of the world surface.
+    CaptureMouse = function(self, on)
+        local root = Components.VirtualRoot(self)
+        if not root then self:MouseCapture(on) return end
+        if on then root.OGPCaptured = self elseif root.OGPCaptured == self then root.OGPCaptured = nil end
+    end,
+
     -- A theme for this component and everything inside it, whatever the theme of the rest of the interface (nil: no theme of its
     -- own). The theme is by its id: "terminal", "light"...
     SetTheme = function(self, id)
@@ -325,9 +488,22 @@ Components.Register("Panel", {
     end,
     GetLayout = function(self) return self._layout, self._layoutOptions end,
 
+    -- How the area looks, whatever the theme: "default", "inset" (recessed, like the text of the game's console), "glass" (translucent and
+    -- dark, like the frame of the spawn menu) or "list" (a light list, like the tool menu). Each theme draws them in its own way, and
+    -- the text on them has the colors that can be read there.
+    SetLook = function(self, look)
+        local grounds = { default = false, inset = "inset", glass = "window", list = "surface" }
+        if look ~= nil and grounds[look] == nil then error("Panel: unknown look '" .. tostring(look) .. "' (default, inset, glass, list)", 2) end
+        self._look = (look ~= "default") and look or nil
+        self.OGPGround = grounds[look or "default"] or nil
+    end,
+    GetLook = function(self) return self._look end,
+
     -- Fills the panel with a color token ("surface", "background"...) and an optional outline token.
     SetBackground = function(self, fill, border)
         self._fill, self._border = fill, border
+        -- what is written on a fill of the color of the controls is written like on a control
+        self.OGPGround = (fill == "surface" or fill == "hover") and "surface" or nil
     end,
 
     GetPreferredSize = function(self)
@@ -350,6 +526,15 @@ Components.Register("Panel", {
     end,
 
     Paint = function(self, w, h)
+        local look = self._look
+        if look then
+            if not Theme.Paint("Look", self, w, h, { look = look }) then
+                -- by the tokens: a recess, glass over the game, a list
+                local fill = (look == "inset" and "insetBackground") or (look == "glass" and "glassBackground") or "listLine"
+                Draw.Box(0, 0, w, h, fill, look ~= "glass" and "border" or nil)
+            end
+            return
+        end
         if self._fill and not Theme.Paint("Panel", self, w, h, {}) then Draw.Box(0, 0, w, h, self._fill, self._border) end
     end,
 })
