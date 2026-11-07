@@ -19,6 +19,8 @@ local suites = {
     "windows/test_windows",
     "overlays/test_overlays",
     "mouse/test_mouse",
+    "declare/test_declare",
+    "declare/test_surfaces",
 }
 
 for _, name in ipairs(suites) do

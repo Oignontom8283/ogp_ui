@@ -374,8 +374,7 @@ return function(T, Mock, root, coreRoot)
         local _, _, _, UI = setup()
         local submitted, typed
         local entry = UI.Create("TextEntry", nil, { OnSubmit = function(_, t) submitted = t end, OnTextChanged = function(_, t) typed = t end })
-        entry:SetValue("hello")
-        entry:OnChange()
+        entry:Type("hello") -- as the game does it: OnTextChanged() with the panel only
         T.eq(typed, "hello")
         entry:OnEnter()
         T.eq(submitted, "hello")

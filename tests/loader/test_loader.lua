@@ -1,5 +1,5 @@
 return function(T, Mock, root, coreRoot)
-    local MODULES = { "debug", "prefs", "theme", "geometry", "layout", "mouse", "components", "context", "windows", "overlays" }
+    local MODULES = { "debug", "prefs", "theme", "geometry", "layout", "mouse", "components", "context", "windows", "overlays", "declare" }
 
     local function load(realm)
         local world = Mock.NewWorld(coreRoot)

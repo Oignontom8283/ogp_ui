@@ -312,9 +312,13 @@ Components.Register("TextEntry", {
         self:InvalidateLayout(true)
     end,
 
-    -- The player pressed Enter (OnSubmit(text)) or typed (OnTextChanged(text)).
+    -- The player pressed Enter (OnSubmit(text)) or typed (OnTextChanged(text)). The callback is kept apart: the game calls
+    -- the panel's own OnTextChanged() without the text, so that method must stay the game's (it ends in OnChange).
+    SetOnTextChanged = function(self, fn) self._textChanged = fn end,
     OnEnter = function(self) Components.Fire(self, "OnSubmit", self:GetValue()) end,
-    OnChange = function(self) Components.Fire(self, "OnTextChanged", self:GetValue()) end,
+    OnChange = function(self)
+        if self._textChanged then Components.Fire(self, "_textChanged", self:GetValue()) end
+    end,
 
     -- A window takes the keyboard away from the game, except while a field has the focus. The game's own handlers run first:
     -- they tell the context menu that a field needs the keyboard, which gives it the keyboard and keeps it open.
