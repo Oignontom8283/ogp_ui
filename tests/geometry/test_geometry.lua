@@ -113,4 +113,94 @@ return function(T, Mock, root, coreRoot)
         b.x = 99
         T.eq(a.x, 1)
     end)
+
+    -- Guides ------------------------------------------------------------------------------------------------------------------------
+
+    local function has(guides, axis, at)
+        for _, g in ipairs(guides) do if g.axis == axis and math.abs(g.at - at) < 0.5 then return g end end
+    end
+
+    T.test("a rect that is moved snaps to the left, the middle and the right of another, and shows a guide", function()
+        local Geometry = G()
+        local other = r(300, 100, 200, 50)
+        -- its left edge 4 pixels from the left edge of the other
+        local rect, guides = Geometry.Snap(r(296, 400, 100, 40), "move", { other }, SW, SH)
+        same(rect, r(300, 400, 100, 40), "its left edge is on the other's")
+        local guide = has(guides, "x", 300)
+        T.truthy(guide, "a vertical guide on the line")
+        T.eq(guide.from, 100, "from the top of the other")
+        T.eq(guide.to, 440, "to the bottom of the rect: the guide runs from one to the other")
+
+        -- its middle on the middle of the other (400)
+        rect = Geometry.Snap(r(353, 400, 100, 40), "move", { other }, SW, SH)
+        T.eq(rect.x + rect.w / 2, 400, "middle on middle")
+        -- its right edge on the right edge of the other (500)
+        rect = Geometry.Snap(r(403, 400, 100, 40), "move", { other }, SW, SH)
+        T.eq(rect.x + rect.w, 500, "right on right")
+        -- a left edge on the right edge of the other
+        rect = Geometry.Snap(r(503, 400, 100, 40), "move", { other }, SW, SH)
+        T.eq(rect.x, 500, "side by side")
+    end)
+
+    T.test("it snaps on both axes at once, with the top, the middle and the bottom", function()
+        local Geometry = G()
+        local other = r(300, 100, 200, 50)
+        local rect, guides = Geometry.Snap(r(303, 147, 100, 40), "move", { other }, SW, SH)
+        T.eq(rect.x, 300)
+        T.eq(rect.y, 150, "its top on the bottom of the other")
+        T.truthy(has(guides, "x", 300) and has(guides, "y", 150))
+        rect = Geometry.Snap(r(700, 106, 100, 40), "move", { other }, SW, SH)
+        T.eq(rect.y + rect.h / 2, 125, "middle on middle, vertically")
+    end)
+
+    T.test("it does not snap farther than the threshold, and the threshold can be given", function()
+        local Geometry = G()
+        local other = r(300, 100, 200, 50)
+        local rect, guides = Geometry.Snap(r(290, 400, 100, 40), "move", { other }, SW, SH)
+        same(rect, r(290, 400, 100, 40), "10 pixels is too far (6)")
+        T.eq(#guides, 0)
+        rect = Geometry.Snap(r(290, 400, 100, 40), "move", { other }, SW, SH, 12)
+        T.eq(rect.x, 300, "with a threshold of 12 it snaps")
+    end)
+
+    T.test("the edges and the middle of the screen are guides too", function()
+        local Geometry = G()
+        local rect, guides = Geometry.Snap(r(3, 5, 100, 40), "move", {}, SW, SH)
+        T.eq(rect.x, 0)
+        T.eq(rect.y, 0)
+        T.truthy(has(guides, "x", 0) and has(guides, "y", 0))
+        rect = Geometry.Snap(r(448, 280, 100, 40), "move", {}, SW, SH)
+        T.eq(rect.x + rect.w / 2, SW / 2, "centered on the screen")
+        T.eq(rect.y + rect.h / 2, SH / 2)
+        rect = Geometry.Snap(r(895, 556, 100, 40), "move", {}, SW, SH)
+        T.eq(rect.x + rect.w, SW, "against the right edge")
+        T.eq(rect.y + rect.h, SH)
+    end)
+
+    T.test("a rect that is resized snaps the edge that moves, and only that one", function()
+        local Geometry = G()
+        local other = r(300, 100, 200, 50)
+        -- the right edge dragged to 497: it meets the other's right edge (500); the left edge stays
+        local rect = Geometry.Snap(r(100, 400, 397, 40), "e", { other }, SW, SH)
+        T.eq(rect.x, 100)
+        T.eq(rect.w, 400, "the width grows to meet it")
+        -- the left edge dragged to 296: it meets 300; the right edge stays where it was (500)
+        rect = Geometry.Snap(r(296, 400, 204, 40), "w", { other }, SW, SH)
+        T.eq(rect.x, 300)
+        T.eq(rect.x + rect.w, 500, "the other side did not move")
+        -- the middle does not snap when resizing: only the edge that moves
+        rect = Geometry.Snap(r(353, 400, 100, 40), "e", { other }, SW, SH)
+        T.eq(rect.w, 100, "the right edge (453) is not near a line")
+        -- a corner snaps both edges that move
+        rect = Geometry.Snap(r(100, 100, 397, 47), "se", { other }, SW, SH)
+        T.eq(rect.w, 400)
+        T.eq(rect.h, 50, "bottom on the bottom of the other (150)")
+    end)
+
+    T.test("a rect with nothing near it is left as it is", function()
+        local Geometry = G()
+        local rect, guides = Geometry.Snap(r(123, 211, 101, 41), "move", { r(600, 300, 50, 50) }, SW, SH)
+        same(rect, r(123, 211, 101, 41))
+        T.eq(#guides, 0)
+    end)
 end
