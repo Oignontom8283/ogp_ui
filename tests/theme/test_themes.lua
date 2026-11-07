@@ -66,6 +66,17 @@ return function(T, Mock, root, coreRoot)
         T.eq(Themes.Get("nothing"), nil)
     end)
 
+    T.test("a hidden theme exists and can be shown, but is not listed for players unless asked", function()
+        local _, server = setup()
+        local Themes = server.env.OGP.UI.Themes
+        Themes.Register("screen_only", { name = "Screen only", base = "terminal", hidden = true })
+        T.truthy(Themes.Exists("screen_only"))
+        T.truthy(Themes.Get("screen_only").hidden)
+        local function ids(list) local out = {} for _, th in ipairs(list) do out[#out + 1] = th.id end return table.concat(out, ",") end
+        T.eq(ids(Themes.List()), "darkrp,gmod,light,oignon,terminal")
+        T.eq(ids(Themes.List(true)), "darkrp,gmod,light,oignon,screen_only,terminal")
+    end)
+
     T.test("a theme resolves every token: its own, then its base's, then the default", function()
         local _, server = setup()
         local Themes = server.env.OGP.UI.Themes
