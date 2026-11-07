@@ -145,8 +145,11 @@ define("Progress", function(_, w, h, state)
     local s = skin()
     local bar = s and s.tex and s.tex.ProgressBar
     if state.tint and bar then
+        -- the box of the skin with the color given inside it, flat: the front of the skin is green, and tinted it would be a mix
         bar.Back(0, 0, w, h)
-        bar.Front(0, 0, w * (state.fraction or 0), h, state.tint)
+        local inset = 3
+        local filled = math.floor((w - 2 * inset) * (state.fraction or 0))
+        if filled > 0 then draw.RoundedBox(2, inset, inset, filled, h - 2 * inset, state.tint) end
         return true, labelColor("Dark")
     end
     if not use("PaintProgress", nil, w, h, state) then return false end

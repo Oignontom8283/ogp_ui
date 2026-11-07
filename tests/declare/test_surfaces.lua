@@ -317,7 +317,8 @@ return function(T, Mock, root, coreRoot)
         frame(env)
         local dot = false
         for _, d in ipairs(client.drawn) do
-            if d[1] == "box" and d[4] == 10 and d[5] == 10 and math.abs(d[2] + 5 - 50) < 1 and math.abs(d[3] + 5 - 20) < 1 then dot = true end
+            -- the outline of the dot: 8 pixels at the default size of 6, around the cursor
+            if d[1] == "box" and d[4] == 8 and d[5] == 8 and math.abs(d[2] + 4 - 50) < 1 and math.abs(d[3] + 4 - 20) < 1 then dot = true end
         end
         T.truthy(dot, "a dot is drawn at the cursor")
     end)

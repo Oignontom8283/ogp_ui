@@ -385,18 +385,22 @@ function Surface:_Release(code)
     if IsValid(target) and target.OnMouseReleased then target:OnMouseReleased(code) end
 end
 
--- A dot where the player points, in the colors of the theme of the surface. It is drawn by the client of the player who points, on the
--- surface: nobody else sees it.
-local DOT = 5
+-- The cursor where the player points: a small dot by default, in the colors and the size the theme of the surface gives; a theme can
+-- draw its own (the "Cursor" painter, called with state { x, y, size, color, outline }). It is drawn by the client of the player who
+-- points, on the surface: nobody else sees it.
 function Surface:_DrawCursor()
     local cursor = self.panel.OGPCursor
     if not cursor then return end
-    local previous = UI.Theme.Enter(UI.Components.ThemeOf(self.panel))
-    local fill, edge = UI.Theme.Color("text"), UI.Theme.Color("background")
-    UI.Theme.Leave(previous)
+    local Theme = UI.Theme
+    local previous = Theme.Enter(UI.Components.ThemeOf(self.panel))
+    local size, fill, edge = Theme.Number("cursorSize"), Theme.Color("cursorColor"), Theme.Color("cursorOutline")
     local x, y = math.floor(cursor.x), math.floor(cursor.y)
-    draw.RoundedBox(DOT, x - DOT, y - DOT, 2 * DOT, 2 * DOT, edge)
-    draw.RoundedBox(DOT - 2, x - DOT + 2, y - DOT + 2, 2 * DOT - 4, 2 * DOT - 4, fill)
+    if not Theme.Paint("Cursor", self.panel, 0, 0, { x = x, y = y, size = size, color = fill, outline = edge }) then
+        local r = math.max(1, math.floor(size / 2))
+        draw.RoundedBox(r + 1, x - r - 1, y - r - 1, 2 * r + 2, 2 * r + 2, edge)
+        draw.RoundedBox(r, x - r, y - r, 2 * r, 2 * r, fill)
+    end
+    Theme.Leave(previous)
 end
 
 function UI.World(args)
