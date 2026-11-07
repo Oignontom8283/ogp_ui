@@ -35,6 +35,7 @@ local MODULES = {
     "context",
     "windows",
     "overlays",
+    "declare",
 }
 
 local function loadFile(path)
