@@ -77,6 +77,37 @@ return function(T, Mock, root, coreRoot)
         T.eq(ids(Themes.List(true)), "darkrp,gmod,light,oignon,screen_only,terminal")
     end)
 
+    T.test("in every theme the text can be read on what it is drawn on", function()
+        local _, server = setup()
+        local Themes = server.env.OGP.UI.Themes
+        local function lin(c) c = c / 255 return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+        local function lum(c) return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b) end
+        local function ratio(a, b)
+            local la, lb = lum(a), lum(b)
+            if la < lb then la, lb = lb, la end
+            return (la + 0.05) / (lb + 0.05)
+        end
+        -- text, what it is drawn on, the smallest ratio
+        local pairsToCheck = {
+            { "text", "background", 4.5 }, { "textMuted", "background", 3.0 }, { "heading", "background", 3.0 },
+            { "surfaceText", "surface", 4.5 }, { "surfaceText", "hover", 4.5 }, { "surfaceTextMuted", "surface", 3.0 },
+            { "text", "surfaceAlt", 4.5 }, { "accentText", "accent", 3.0 }, { "accentText", "danger", 3.0 },
+        }
+        -- the game's own skin has its own colors, which are not ours to change
+        local game = { ["gmod text background"] = true, ["gmod text surfaceAlt"] = true, ["gmod accentText accent"] = true }
+        local failures = {}
+        for _, theme in ipairs(Themes.List(true)) do
+            local tokens = Themes.Resolve(theme.id)
+            for _, check in ipairs(pairsToCheck) do
+                local r = ratio(tokens[check[1]], tokens[check[2]])
+                if r < check[3] and not game[theme.id .. " " .. check[1] .. " " .. check[2]] then
+                    failures[#failures + 1] = string.format("%s: %s on %s is %.2f", theme.id, check[1], check[2], r)
+                end
+            end
+        end
+        T.eq(table.concat(failures, "; "), "")
+    end)
+
     T.test("a theme resolves every token: its own, then its base's, then the default", function()
         local _, server = setup()
         local Themes = server.env.OGP.UI.Themes

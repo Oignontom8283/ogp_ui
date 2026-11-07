@@ -161,6 +161,9 @@ Themes.Register("gmod", {
     tokens = {
         background = rgb(108, 111, 114), surface = rgb(227, 227, 227), surfaceAlt = rgb(120, 123, 125), border = rgb(50, 50, 50),
         text = rgb(209, 209, 209), textMuted = rgb(209, 209, 209, 130), surfaceText = rgb(82, 82, 82),
+        surfaceTextMuted = rgb(110, 110, 110), heading = rgb(240, 240, 240),
+        -- the tabs of the game (vgui/dpropertysheet.lua): 28 high, the others 20, overlapping by 5, the text 10 in and 4 down
+        tabHeight = 28, tabLift = 8, tabOverlap = 5, tabPadding = 10, tabTextTop = 4, tabsInset = 8,
         accent = rgb(84, 178, 245), accentText = rgb(255, 255, 255),
         hover = rgb(240, 240, 240), pressed = rgb(84, 178, 245), danger = rgb(255, 20, 20), success = rgb(25, 239, 61),
         warning = rgb(255, 200, 100), overlay = rgb(55, 57, 61, 210), shadow = rgb(0, 0, 0, 100),
@@ -171,13 +174,22 @@ Themes.Register("gmod", {
     },
 })
 
+-- The colors are those measured in the texture of DarkRP's own skin (gamemodes/darkrp/gamemode/modules/dermaskin, darkrp/darkrpderma):
+-- a dark window (35, 35, 35) and panels (59, 59, 59) with white text, a blue (46, 114, 178) where the skin lights something up. On the
+-- client, while DarkRP is the gamemode, the controls are drawn with that skin itself (cl_gmod.lua); the tokens draw them otherwise.
 Themes.Register("darkrp", {
     name = "DarkRP",
-    description = "Dark blue-grey with a red accent.",
+    description = "The look of DarkRP's own menus: dark panels with white text and a blue accent.",
     tokens = {
-        background = rgb(30, 30, 36), surface = rgb(45, 45, 54), surfaceAlt = rgb(60, 60, 70), border = rgb(16, 16, 20),
-        text = rgb(230, 230, 235), textMuted = rgb(150, 150, 165), accent = rgb(192, 57, 43), accentText = rgb(255, 255, 255),
-        hover = rgb(70, 70, 82), pressed = rgb(38, 38, 46), overlay = rgb(20, 20, 26, 190), radius = 3,
+        background = rgb(35, 35, 35), surface = rgb(59, 59, 59), surfaceAlt = rgb(28, 28, 28), border = rgb(10, 10, 10),
+        text = rgb(255, 255, 255), textMuted = rgb(170, 170, 170), surfaceText = rgb(255, 255, 255), surfaceTextMuted = rgb(175, 175, 175),
+        accent = rgb(46, 114, 178), accentText = rgb(255, 255, 255), heading = rgb(255, 255, 255),
+        hover = rgb(82, 82, 82), pressed = rgb(24, 24, 24), danger = rgb(200, 60, 50), overlay = rgb(20, 20, 20, 190), shadow = rgb(0, 0, 0, 110),
+        radius = 4, borderWidth = 1, padding = 5, gap = 4, controlHeight = 22, titleHeight = 24, handleSize = 5,
+        closeWidth = 31, closeInset = 4, titleInset = 8, controlInset = 8, checkGap = 9, scrollWidth = 15,
+        tabHeight = 28, tabLift = 8, tabOverlap = 5, tabPadding = 10, tabTextTop = 4, tabsInset = 8,
+        fontBody = "DermaDefault", fontTitle = "DermaDefault",
+        fontSmall = { name = "Tahoma", size = 11, weight = 500 },
     },
 })
 
