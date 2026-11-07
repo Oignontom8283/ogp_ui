@@ -55,6 +55,43 @@ function Draw.TextSize(text, font)
     return surface.GetTextSize(text)
 end
 
+-- A theme of its own ------------------------------------------------------------------------------------------------------
+
+-- The theme a panel is drawn with when it (or a panel above it, or the panel that opened it) has one of its own: SetTheme("terminal").
+function Components.ThemeOf(panel)
+    local steps = 0
+    while IsValid(panel) and steps < 64 do
+        local id = panel.OGPTheme
+        if id then return id end
+        panel = panel.OGPOwner or panel:GetParent()
+        steps = steps + 1
+    end
+    return nil
+end
+
+-- Tells a panel and everything inside it that its theme changed (sizes and fonts are asked again).
+function Components.Retheme(panel)
+    if panel.OnThemeChanged then panel:OnThemeChanged() end
+    for _, child in ipairs(panel:GetChildren()) do Components.Retheme(child) end
+end
+
+-- What a component draws and measures, it does with the theme of its own when it has one.
+-- (what the mouse does too: where a click lands depends on the sizes the theme gave)
+local SCOPED = { "Paint", "PaintOver", "GetPreferredSize", "PerformLayout", "OnThemeChanged",
+    "OnMousePressed", "OnMouseReleased", "OnCursorMoved", "OnMouseWheeled", "Think" }
+
+local function scoped(fn)
+    return function(self, ...)
+        local id = Components.ThemeOf(self)
+        if not id then return fn(self, ...) end
+        local previous = Theme.Enter(id)
+        local ok, a, b, c = pcall(fn, self, ...)
+        Theme.Leave(previous)
+        if not ok then error(a, 0) end
+        return a, b, c
+    end
+end
+
 -- Registering ----------------------------------------------------------------------------------------------------------
 
 -- The methods of a component and of everything it is built on, the base first.
@@ -116,6 +153,9 @@ function Components.Register(name, def)
     end
     def._init = panel.Init
     panel.ComponentName = name
+    for _, method in ipairs(SCOPED) do
+        if type(panel[method]) == "function" then panel[method] = scoped(panel[method]) end
+    end
 
     Components._defs[name] = def
     vgui.Register("OGPUI_" .. name, panel, vguiBase)
@@ -198,6 +238,13 @@ hook.Add("OGPUI.ThemeChanged", "OGPUI.Components", function()
     end
 end)
 
+-- A theme registered again while a part of the interface uses it
+hook.Add("OGPUI.ThemeRegistered", "OGPUI.Components.Scoped", function(id)
+    for panel in pairs(Components._instances) do
+        if IsValid(panel) and panel.OGPTheme == id and panel.OnThemeChanged then panel:OnThemeChanged() end
+    end
+end)
+
 -- Base: what every component has -------------------------------------------------------------------------------------
 
 Components.Register("Base", {
@@ -210,6 +257,16 @@ Components.Register("Base", {
     OnThemeChanged = function(self)
         self:InvalidateLayout(true)
     end,
+
+    -- A theme for this component and everything inside it, whatever the theme of the rest of the interface (nil: no theme of its
+    -- own). The theme is by its id: "terminal", "light"...
+    SetTheme = function(self, id)
+        if id ~= nil and not UI.Themes.Exists(id) then error("unknown theme '" .. tostring(id) .. "'", 2) end
+        self.OGPTheme = id
+        Components.Retheme(self)
+        self:InvalidateLayout(true)
+    end,
+    GetTheme = function(self) return self.OGPTheme end,
 
     -- The share of the free room this component takes inside a stack (0 = only its own size).
     SetFlex = function(self, flex)

@@ -368,6 +368,75 @@ return function(T, Mock, root, coreRoot)
         for _, c in ipairs(env.vgui.GetWorldPanel():GetChildren()) do T.falsy(c.ComponentName == "DropdownList", "no list left behind") end
     end)
 
+    -- A theme of its own ----------------------------------------------------------------------------------------------------
+
+    T.test("a part of the interface can have a theme of its own, and the rest keeps the theme being shown", function()
+        local _, _, client, UI = setup()
+        local inside = UI.Create("Panel", nil, { Size = { 300, 100 } })
+        local button = UI.Create("Button", inside, { Text = "x", Size = { 100, 26 } })
+        local outside = UI.Create("Button", nil, { Text = "y", Size = { 100, 26 } })
+        local shown = UI.Theme.GetId()
+
+        client:ClearDrawn()
+        outside:Paint(100, 26)
+        local before = lastBoxColor(client)
+
+        inside:SetTheme("terminal")
+        T.eq(inside:GetTheme(), "terminal")
+        T.eq(UI.Theme.GetId(), shown, "the theme being shown did not change")
+
+        client:ClearDrawn()
+        button:Paint(100, 26)
+        local scopedColor = lastBoxColor(client)
+        client:ClearDrawn()
+        outside:Paint(100, 26)
+        local outsideColor = lastBoxColor(client)
+
+        T.eq(outsideColor.r .. "," .. outsideColor.g .. "," .. outsideColor.b, before.r .. "," .. before.g .. "," .. before.b, "the rest is as before")
+        local terminal = UI.Themes.Resolve("terminal").hover
+        T.eq(scopedColor.r .. "," .. scopedColor.g .. "," .. scopedColor.b, terminal.r .. "," .. terminal.g .. "," .. terminal.b, "inside it, the terminal theme draws")
+    end)
+
+    T.test("what is inside a part with a theme of its own is measured and written with that theme", function()
+        local _, _, _, UI = setup()
+        local box = UI.Create("Panel", nil, {})
+        local button = UI.Create("Button", box, { Text = "x" })
+        local _, plain = button:GetPreferredSize()
+        local entry = UI.Create("TextEntry", box, {})
+        local globalFont = entry.__font
+        box:SetTheme("terminal")
+        local _, scopedHeight = button:GetPreferredSize()
+        T.eq(plain, UI.Theme.Number("controlHeight"))
+        T.eq(scopedHeight, UI.Themes.Resolve("terminal").controlHeight, "its height is the one of that theme")
+        T.truthy(entry.__font ~= globalFont, "the text field of that part has the font of that theme")
+        box:SetTheme(nil)
+        T.eq(select(2, button:GetPreferredSize()), plain, "without it, back to the theme being shown")
+        T.eq(entry.__font, globalFont)
+    end)
+
+    T.test("the theme in use is put back after drawing, even when the drawing fails", function()
+        local _, _, _, UI = setup()
+        local box = UI.Create("Panel", nil, {})
+        UI.Components.Register("Broken", { base = "Base", Paint = function() error("boom") end })
+        local broken = UI.Create("Broken", box, {})
+        box:SetTheme("terminal")
+        local before = UI.Theme.Number("controlHeight")
+        T.raises(function() broken:Paint(10, 10) end, "boom")
+        T.eq(UI.Theme.Number("controlHeight"), before)
+        T.raises(function() box:SetTheme("nonsense") end, "unknown theme")
+    end)
+
+    T.test("a theme of its own also reaches the list a dropdown opens", function()
+        local _, _, client, UI = setup()
+        local box = UI.Create("Panel", nil, { Size = { 300, 100 } })
+        local dropdown = UI.Create("Dropdown", box, { Options = { "a", "b" }, Size = { 120, 26 } })
+        box:SetTheme("terminal")
+        dropdown:Open()
+        local list
+        for _, c in ipairs(client.env.vgui.GetWorldPanel():GetChildren()) do if c.ComponentName == "DropdownList" then list = c end end
+        T.eq(UI.Components.ThemeOf(list), "terminal")
+    end)
+
     -- Text entry --------------------------------------------------------------------------------------------------------
 
     T.test("a text entry reports Enter and typing through its own callbacks", function()
