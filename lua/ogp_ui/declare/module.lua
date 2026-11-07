@@ -2,4 +2,5 @@
 return {
     "cl_state.lua",
     "cl_declare.lua",
+    "cl_surfaces.lua",
 }
