@@ -83,7 +83,7 @@ Components.Register("Button", {
         elseif self._style == "danger" then fill, textColor = "danger", "accentText" end
 
         if not self._enabled then
-            fill, textColor = "surface", "textMuted"
+            fill, textColor = "surface", "surfaceTextMuted"
         elseif self._pressed then
             if self._style == "default" then fill = "pressed" end
         elseif self:IsHovered() and self._style == "default" then
@@ -92,7 +92,7 @@ Components.Register("Button", {
         local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = self:IsHovered(), down = self._pressed, disabled = not self._enabled })
         if native then
             -- the theme drew the button; it may also say what color its text has in each state
-            textColor = nativeText or (self._enabled and "surfaceText" or "textMuted")
+            textColor = nativeText or (self._enabled and "surfaceText" or "surfaceTextMuted")
         else
             Draw.Box(0, 0, w, h, fill, "border")
         end

@@ -62,24 +62,33 @@ Components.Register("Tabs", {
         for i, tab in ipairs(self._tabs) do tab.page:SetVisible(i == self._selected) end
     end,
 
-    _BarHeight = function() return Theme.Number("controlHeight") end,
+    -- The height of the tab that is shown; the other tabs are `tabLift` shorter, and the frame of the tabs starts under them.
+    _BarHeight = function() return Theme.Number("tabHeight") end,
+    _BodyTop = function(self) return Theme.Number("tabHeight") - Theme.Number("tabLift") end,
 
     -- Where each tab is on the bar: { x, w }.
     _Rects = function(self)
-        local rects, x, pad = {}, 0, Theme.Number("padding")
+        local rects, x, pad, overlap = {}, 0, Theme.Number("tabPadding"), Theme.Number("tabOverlap")
         for i, tab in ipairs(self._tabs) do
             local w = Draw.TextSize(tab.title, "fontBody") + 2 * pad
             rects[i] = { x = x, w = w }
-            x = x + w
+            x = x + w - overlap
         end
-        return rects, x
+        return rects, math.max(0, x + overlap)
     end,
 
     _TabAt = function(self, x, y)
-        if y < 0 or y >= self:_BarHeight() then return nil end
+        if y < 0 then return nil end
+        local lift = Theme.Number("tabLift")
+        local found
         for i, rect in ipairs(self:_Rects()) do
-            if x >= rect.x and x < rect.x + rect.w then return i end
+            local height = i == self._selected and self:_BarHeight() or (self:_BarHeight() - lift)
+            if x >= rect.x and x < rect.x + rect.w and y < height then
+                -- where tabs overlap the one on top (the one that is shown) takes the click
+                if not found or i == self._selected then found = i end
+            end
         end
+        return found
     end,
 
     OnMousePressed = function(self, code)
@@ -90,39 +99,60 @@ Components.Register("Tabs", {
 
     GetPreferredSize = function(self)
         if self._prefW then return self._prefW, self._prefH end
+        local inset = Theme.Number("tabsInset")
         local w, h = select(2, self:_Rects()), 0
         for _, tab in ipairs(self._tabs) do
             local pw, ph = tab.page:GetPreferredSize()
-            w, h = math.max(w, pw), math.max(h, ph)
+            w, h = math.max(w, pw + 2 * inset), math.max(h, ph + 2 * inset)
         end
-        return w, self:_BarHeight() + h
+        return w, self:_BodyTop() + h
     end,
 
     PerformLayout = function(self, w, h)
-        local bar = self:_BarHeight()
+        local top, inset = self:_BodyTop(), Theme.Number("tabsInset")
         self:_ShowPages()
         for _, tab in ipairs(self._tabs) do
-            tab.page:SetPos(0, bar)
+            tab.page:SetPos(inset, top + inset)
             local pw, ph = tab.page:GetSize()
-            if pw ~= w or ph ~= h - bar then tab.page:SetSize(w, math.max(0, h - bar)) end
+            local wantW, wantH = math.max(0, w - 2 * inset), math.max(0, h - top - 2 * inset)
+            if pw ~= wantW or ph ~= wantH then tab.page:SetSize(wantW, wantH) end
         end
     end,
 
     Paint = function(self, w, h)
-        local bar = self:_BarHeight()
-        draw.RoundedBox(0, 0, bar - 1, w, 1, Theme.Color("border"))
+        local bar, top, lift = self:_BarHeight(), self:_BodyTop(), Theme.Number("tabLift")
+        -- the frame of the tabs, then the tabs that are not shown, then the one that is shown on top
+        if not Theme.Paint("TabControl", self, w, h - top, {}, 0, top) then
+            draw.RoundedBox(0, 0, top - 1, w, 1, Theme.Color("border"))
+        end
         local mx, my = self:LocalCursorPos()
         local hovered = self:IsHovered() and self:_TabAt(mx, my)
-        for i, rect in ipairs(self:_Rects()) do
-            local selected = i == self._selected
-            if selected then
-                draw.RoundedBox(0, rect.x, 0, rect.w, bar - 1, Theme.Color("surface"))
-                draw.RoundedBox(0, rect.x, bar - 3, rect.w, 3, Theme.Color("accent"))
-            elseif hovered == i then
-                draw.RoundedBox(0, rect.x, 0, rect.w, bar - 1, Theme.Color("hover"))
+        local rects = self:_Rects()
+        local textTop = Theme.Number("tabTextTop")
+        local order = {}
+        for i = 1, #rects do if i ~= self._selected then order[#order + 1] = i end end
+        if rects[self._selected] then order[#order + 1] = self._selected end
+        for _, i in ipairs(order) do
+            local rect, selected = rects[i], i == self._selected
+            local height = selected and bar or (bar - lift)
+            local drawn, native = Theme.Paint("Tab", self, rect.w, height, { active = selected, hovered = hovered == i }, rect.x, 0)
+            local color
+            if drawn then
+                color = native or "surfaceText"
+            else
+                if selected then
+                    draw.RoundedBox(0, rect.x, 0, rect.w, height - 1, Theme.Color("surface"))
+                    draw.RoundedBox(0, rect.x, height - 3, rect.w, 3, Theme.Color("accent"))
+                elseif hovered == i then
+                    draw.RoundedBox(0, rect.x, 0, rect.w, height - 1, Theme.Color("hover"))
+                end
+                color = (selected or hovered == i) and "surfaceText" or "textMuted"
             end
-            Draw.Text(self._tabs[i].title, "fontBody", rect.x + rect.w / 2, (bar - 1) / 2,
-                selected and "surfaceText" or (hovered == i and "surfaceText" or "textMuted"), TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            if textTop > 0 then
+                Draw.Text(self._tabs[i].title, "fontBody", rect.x + rect.w / 2, textTop, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP)
+            else
+                Draw.Text(self._tabs[i].title, "fontBody", rect.x + rect.w / 2, (height - 1) / 2, color, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+            end
         end
     end,
 })
@@ -179,6 +209,11 @@ Components.Register("Collapsible", {
         local head = Theme.Number("controlHeight")
         local _, y = self:LocalCursorPos()
         local hovered = self:IsHovered() and y < head
+        local drawn, native = Theme.Paint("Collapsible", self, w, self._open and h or head, { header = head, expanded = self._open, hovered = hovered })
+        if drawn then
+            Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2, head / 2, native or "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            return
+        end
         Draw.Box(0, 0, w, head, hovered and "hover" or "surface", "border")
         Draw.Text(self._open and "v" or ">", "fontBody", Theme.Number("padding"), head / 2, "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         Draw.Text(self._text, "fontBody", Theme.Number("padding") * 2 + 8, head / 2, "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
@@ -241,12 +276,19 @@ Components.Register("Radio", {
         local hovered = self:IsHovered() and self:_RowAt(my)
         for i, option in ipairs(self._options) do
             local y = (i - 1) * rowH + math.floor((rowH - size) / 2)
-            Draw.Box(0, y, size, size, "surface", hovered == option and "accent" or "border", size / 2)
-            if option.id == self._value then
-                local inset = math.max(3, math.floor(size / 4))
-                draw.RoundedBox((size - 2 * inset) / 2, inset, y + inset, size - 2 * inset, size - 2 * inset, Theme.Color("accent"))
+            -- a skin draws its own round box, 15 pixels wide
+            local skinY = (i - 1) * rowH + math.floor((rowH - 15) / 2)
+            local boxSize = size
+            if Theme.Paint("Radio", self, 15, 15, { checked = option.id == self._value, hovered = hovered == option }, 0, skinY) then
+                boxSize = 15 -- drawn by the theme
+            else
+                Draw.Box(0, y, size, size, "surface", hovered == option and "accent" or "border", size / 2)
+                if option.id == self._value then
+                    local inset = math.max(3, math.floor(size / 4))
+                    draw.RoundedBox((size - 2 * inset) / 2, inset, y + inset, size - 2 * inset, size - 2 * inset, Theme.Color("accent"))
+                end
             end
-            Draw.Text(option.label, "fontBody", size + Theme.Number("checkGap"), (i - 1) * rowH + rowH / 2, "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Draw.Text(option.label, "fontBody", boxSize + Theme.Number("checkGap"), (i - 1) * rowH + rowH / 2, "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
     end,
 })
@@ -336,10 +378,16 @@ Components.Register("Table", {
         local rowH = self:_RowHeight()
         local pad = Theme.Number("padding")
         local rects = self:_ColumnRects(w)
-        Draw.Box(0, 0, w, h, "surface", "border")
-        draw.RoundedBox(0, 1, 1, w - 2, rowH - 1, Theme.Color("surfaceAlt"))
+        if not Theme.Paint("TableBackground", self, w, h, {}) then Draw.Box(0, 0, w, h, "surface", "border") end
+        -- the header: a button of the skin for each column, or one bar
+        local colors, anyNative = {}, false
+        for i = 1, #self._columns do
+            local drawn, native = Theme.Paint("TableHeader", self, rects[i].w, rowH, {}, rects[i].x, 0)
+            if drawn then anyNative, colors[i] = true, native or "surfaceText" end
+        end
+        if not anyNative then draw.RoundedBox(0, 1, 1, w - 2, rowH - 1, Theme.Color("surfaceAlt")) end
         for i, column in ipairs(self._columns) do
-            Draw.Text(column.title, "fontSmall", rects[i].x + pad, rowH / 2, "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+            Draw.Text(column.title, "fontSmall", rects[i].x + pad, rowH / 2, colors[i] or "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         end
         local _, my = self:LocalCursorPos()
         local hovered = self:IsHovered() and self:_RowAt(my)
@@ -348,11 +396,15 @@ Components.Register("Table", {
             if y + rowH > h then break end
             local row = self._rows[index]
             local selected = row.id == self._value
-            if selected then draw.RoundedBox(0, 1, y, w - 2, rowH, Theme.Color("accent"))
-            elseif hovered == row then draw.RoundedBox(0, 1, y, w - 2, rowH, Theme.Color("hover")) end
+            local drawn, native = Theme.Paint("TableRow", self, w - 2, rowH, { selected = selected, hovered = hovered == row, alt = index % 2 == 0 }, 1, y)
+            if not drawn then
+                if selected then draw.RoundedBox(0, 1, y, w - 2, rowH, Theme.Color("accent"))
+                elseif hovered == row then draw.RoundedBox(0, 1, y, w - 2, rowH, Theme.Color("hover")) end
+            end
+            local color = native or (selected and "accentText" or "surfaceText")
             for i, column in ipairs(self._columns) do
                 Draw.Text(tostring(row[column.id] == nil and "" or row[column.id]), "fontBody", rects[i].x + pad, y + rowH / 2,
-                    selected and "accentText" or "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+                    color, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
             end
             y = y + rowH
         end

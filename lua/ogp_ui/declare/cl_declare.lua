@@ -107,18 +107,24 @@ end
 
 local function silent(method) return function(panel, value) panel[method](panel, value, true) end end
 
+-- For a choice among options: a value that is not one of them (a theme that is not listed) shows nothing chosen, instead of an error.
+local function choose(panel, value)
+    if value ~= nil and panel._Find and not panel:_Find(value) then value = nil end
+    panel:SetValue(value, true)
+end
+
 UI.Declare("Label",     { text = true, bind = { prop = "Text" } })
 UI.Declare("Button",    { text = true })
 UI.Declare("Checkbox",  { text = true, bind = { prop = "Checked", event = "OnChange", set = silent("SetChecked") } })
 UI.Declare("Slider",    { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
-UI.Declare("Select",    { component = "Dropdown", bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
+UI.Declare("Select",    { component = "Dropdown", bind = { prop = "Value", event = "OnChange", set = choose, tolerant = true } })
 UI.Declare("Input",     { component = "TextEntry", bind = { prop = "Value", event = "OnTextChanged",
     set = function(panel, value) if panel:GetValue() ~= value then panel:SetValue(value) end end },
     alias = { on_change = "OnTextChanged" } })
 UI.Declare("Progress",  { bind = { prop = "Value" } })
 UI.Declare("Separator", {})
 UI.Declare("KeyBinder", { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
-UI.Declare("Radio",     { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
+UI.Declare("Radio",     { bind = { prop = "Value", event = "OnChange", set = choose, tolerant = true } })
 UI.Declare("Table",     { bind = { prop = "Value", event = "OnChange", set = silent("SetValue") } })
 UI.Declare("Model",     {})
 UI.Declare("Slot",      { component = "ItemSlot" })
@@ -221,7 +227,7 @@ function mount(node, parent, ctx)
     if bind ~= nil then
         if not UI.IsRef(bind) then error(node.kind .. ": bind needs a value of a State (s.name), not a " .. type(bind), 2) end
         if not def.bind then error(node.kind .. " cannot be bound to a value", 2) end
-        props[def.bind.prop] = bind:Get()
+        if not def.bind.tolerant then props[def.bind.prop] = bind:Get() end
         watched[#watched + 1] = { def.bind.prop, bind, def.bind.set }
         if def.bind.event then
             local user = props[def.bind.event]
@@ -233,6 +239,8 @@ function mount(node, parent, ctx)
     end
 
     Components.Apply(panel, props)
+    -- a tolerant choice is given its value once its options are there
+    if bind ~= nil and def.bind.tolerant then def.bind.set(panel, bind:Get()) end
 
     for _, entry in ipairs(watched) do
         local name, ref, set = entry[1], entry[2], entry[3]

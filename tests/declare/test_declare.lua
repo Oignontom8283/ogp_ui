@@ -187,6 +187,23 @@ return function(T, Mock, root, coreRoot)
         T.eq(ctx.ids["in"]:GetValue(), "cy")
     end)
 
+    T.test("a choice bound to a value that is not one of its options shows nothing chosen, and does not break", function()
+        local _, _, UI = setup()
+        local s = UI.State{ pick = "hidden", level = "nope" }
+        local _, ctx = mount(UI, UI.VBox{
+            UI.Select{ id = "d", options = { "a", "b" }, bind = s.pick },
+            UI.Radio{ id = "r", options = { "x", "y" }, bind = s.level },
+        })
+        T.eq(ctx.ids.d:GetValue(), nil)
+        T.eq(ctx.ids.r:GetValue(), nil)
+        s.pick:Set("b")
+        T.eq(ctx.ids.d:GetValue(), "b")
+        s.pick:Set("hidden-again")
+        T.eq(ctx.ids.d:GetValue(), nil, "a value that goes away leaves nothing chosen")
+        ctx.ids.d:SetValue("a")
+        T.eq(s.pick:Get(), "a", "and choosing still works")
+    end)
+
     T.test("changing a bound value from the code does not call the callback of the control", function()
         local _, _, UI = setup()
         local s = UI.State{ volume = 30 }

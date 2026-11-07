@@ -88,6 +88,71 @@ return function(T, Mock, root, coreRoot)
         T.eq(tabs:GetSelected(), 1)
     end)
 
+    -- The look of the themes -----------------------------------------------------------------------------------------------
+
+    T.test("tabs take their sizes from the theme: the game's theme has a taller tab that is shown, and a page inside the frame", function()
+        local _, client, UI = setup()
+        local tabs = UI.Create("Tabs", nil, { Size = { 400, 300 } })
+        tabs:AddTab("First")
+        local page2 = tabs:AddTab("Second")
+        tabs:InvalidateLayout(true)
+        local _, plainY = tabs:GetPage(1):GetPos()
+        T.eq(plainY, UI.Theme.Number("controlHeight"), "by default the page is right under the bar")
+
+        tabs:SetTheme("gmod")
+        tabs:InvalidateLayout(true)
+        local x, y = tabs:GetPage(1):GetPos()
+        T.eq(x, 8, "the page is 8 inside the frame")
+        T.eq(y, 20 + 8, "the frame starts at 20 (28 minus 8) and the page 8 under it")
+        local w, h = tabs:GetPage(1):GetSize()
+        T.eq(w, 400 - 16)
+        T.eq(h, 300 - 20 - 16)
+
+        -- the tabs are 5 apart less than their width, the one that is shown is taller, the others are 20 high
+        local rects = tabs:_Rects()
+        local scoped = UI.Theme.Enter("gmod")
+        local overlapping = tabs:_Rects()
+        UI.Theme.Leave(scoped)
+        T.truthy(overlapping[2].x < overlapping[1].x + overlapping[1].w, "neighbours overlap")
+        T.eq(overlapping[1].x + overlapping[1].w - overlapping[2].x, 5)
+
+        -- a click under the short tabs (below 20) on the first one lands on the page, not on the tab
+        tabs:SetSelected(2, true)
+        local sx, sy = tabs:LocalToScreen(overlapping[1].x + 10, 24)
+        client:MoveMouse(sx, sy)
+        tabs:OnMousePressed(client.env.MOUSE_LEFT)
+        T.eq(tabs:GetSelected(), 2, "an inactive tab is 20 high: 24 is not on it")
+        sx, sy = tabs:LocalToScreen(overlapping[1].x + 10, 10)
+        client:MoveMouse(sx, sy)
+        tabs:OnMousePressed(client.env.MOUSE_LEFT)
+        T.eq(tabs:GetSelected(), 1)
+        T.truthy(page2)
+    end)
+
+    T.test("every new component is drawn in every theme without an error, with or without the skin of the game", function()
+        local _, client, UI = setup()
+        local tabs = UI.Create("Tabs", nil, { Size = { 300, 200 } })
+        UI.Create("Label", tabs:AddTab("A"), { Text = "x" })
+        tabs:AddTab("B")
+        local box = UI.Create("Collapsible", nil, { Text = "More", Size = { 200, 80 } })
+        local radio = UI.Create("Radio", nil, { Options = { "a", "b" }, Value = "a", Size = { 100, 60 } })
+        local tbl = UI.Create("Table", nil, { Size = { 240, 100 }, Columns = { { id = "n", title = "N" } }, Rows = { { id = 1, n = "One" }, { id = 2, n = "Two" } } })
+        tbl:SetValue(1)
+        local slot = UI.Create("ItemSlot", nil, { Size = { 60, 60 }, Group = "g" })
+        slot:SetItem({ id = "x", name = "Item", count = 3 }, true)
+        local model = UI.Create("Model", nil, { Model = "models/props_c17/oildrum001.mdl", Size = { 100, 100 } })
+        for _, theme in ipairs(UI.Themes.List(true)) do
+            UI.Theme.SetActive(theme.id)
+            for _, panel in ipairs({ tabs, box, radio, tbl, slot, model }) do
+                client:ClearDrawn()
+                panel:Paint(panel:GetWide(), panel:GetTall())
+                T.truthy(#client.drawn > 0, theme.id .. ": " .. panel.ComponentName .. " draws")
+            end
+        end
+        T.eq(#UI.Theme.FailedPainters(), 0, "no painter of a theme failed")
+        T.falsy(string.find(client:Text(), "failed", 1, true))
+    end)
+
     -- Collapsible -----------------------------------------------------------------------------------------------------------
 
     T.test("a collapsible section opens and closes when its title is pressed, and takes the room of what it shows", function()
@@ -195,6 +260,17 @@ return function(T, Mock, root, coreRoot)
         local look, cam = model:GetLookAt(), model:GetCamPos()
         T.eq(look.z, 30, "it looks at the middle of the model")
         T.truthy(cam.x > look.x and cam.z >= look.z, "and stands back from it")
+
+        -- a tall thin frame is filled by the width of the model, a wide one by its height: the camera is nearer in the first
+        model:SetSize(100, 400)
+        model:Paint(100, 400)
+        local tall = model:GetCamPos().x - model:GetLookAt().x
+        model:SetSize(400, 100)
+        model:Paint(400, 100)
+        local wide = model:GetCamPos().x - model:GetLookAt().x
+        T.truthy(tall < wide, "nearer for a tall frame than for a wide one")
+        model:SetSize(160, 160)
+        model:Paint(160, 160)
 
         client:ClearDrawn()
         model:Paint(160, 160)
