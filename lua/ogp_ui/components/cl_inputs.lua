@@ -28,7 +28,10 @@ Components.Register("Checkbox", {
     Toggle = function(self) self:SetChecked(not self._checked) end,
 
     OnMousePressed = function(self, code)
-        if code == MOUSE_LEFT then self:Toggle() end
+        if code == MOUSE_LEFT then
+            Components.Sound(self, "toggle")
+            self:Toggle()
+        end
     end,
 
     GetPreferredSize = function(self)
@@ -42,16 +45,16 @@ Components.Register("Checkbox", {
         local size = math.min(h, Theme.Number("controlHeight")) - 8
         if Theme.HasPainter("Checkbox") then size = 15 end
         local y = math.floor((h - size) / 2)
-        if Theme.Paint("Checkbox", self, size, size, { checked = self._checked, hovered = self:IsHovered() }, 0, y) then
+        if Theme.Paint("Checkbox", self, size, size, { checked = self._checked, hovered = self:IsOver() }, 0, y) then
             -- drawn by the theme
         else
-            Draw.Box(0, y, size, size, "surface", self:IsHovered() and "accent" or "border")
+            Draw.Box(0, y, size, size, "surface", self:IsOver() and "accent" or "border")
         end
         if self._checked and not Theme.HasPainter("Checkbox") then
             local inset = math.max(3, math.floor(size / 4))
             draw.RoundedBox(math.max(Theme.Number("radius") - 2, 0), inset, y + inset, size - 2 * inset, size - 2 * inset, Theme.Color("accent"))
         end
-        Draw.Text(self._text, "fontBody", size + Theme.Number("checkGap"), h / 2, "text", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        Draw.Text(self._text, "fontBody", size + Theme.Number("checkGap"), h / 2, Draw.GroundColor(self, "text"), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
     end,
 })
 
@@ -88,7 +91,7 @@ Components.Register("Slider", {
     end,
 
     _FromMouse = function(self)
-        local x = self:LocalCursorPos()
+        local x = self:GetCursor()
         local pad = Theme.Number("padding")
         self:SetFraction((x - pad) / math.max(1, self:GetWide() - 2 * pad))
     end,
@@ -96,7 +99,7 @@ Components.Register("Slider", {
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
         self._drag = true
-        self:MouseCapture(true)
+        self:CaptureMouse(true)
         self:_FromMouse()
     end,
 
@@ -107,7 +110,7 @@ Components.Register("Slider", {
     OnMouseReleased = function(self, code)
         if code ~= MOUSE_LEFT then return end
         self._drag = false
-        self:MouseCapture(false)
+        self:CaptureMouse(false)
     end,
 
     GetPreferredSize = function(self)
@@ -123,10 +126,10 @@ Components.Register("Slider", {
         local fraction = span > 0 and (self._value - self._min) / span or 0
         local x = math.floor(pad + fraction * (w - 2 * pad))
 
-        Draw.Text(self._text, "fontSmall", 0, 0, "textMuted", TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
+        Draw.Text(self._text, "fontSmall", 0, 0, Draw.GroundColor(self, "textMuted"), TEXT_ALIGN_LEFT, TEXT_ALIGN_TOP)
         Draw.Text(string.format("%." .. self._decimals .. "f", self._value), "fontSmall", w, 0, "text", TEXT_ALIGN_RIGHT, TEXT_ALIGN_TOP)
         if Theme.Paint("SliderTrack", self, w - 2 * pad, 15, {}, pad, trackY + math.floor(trackH / 2) - 7) then
-            Theme.Paint("SliderKnob", self, 15, 15, { down = self._drag == true, hovered = self:IsHovered() }, x - 7, trackY + math.floor(trackH / 2) - 7)
+            Theme.Paint("SliderKnob", self, 15, 15, { down = self._drag == true, hovered = self:IsOver() }, x - 7, trackY + math.floor(trackH / 2) - 7)
             return
         end
         Draw.Box(pad, trackY, w - 2 * pad, trackH, "surface", "border", 2)
@@ -166,7 +169,7 @@ Components.Register("DropdownList", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
-        local _, y = self:LocalCursorPos()
+        local _, y = self:GetCursor()
         local option = self:_RowAt(y)
         if option and self.OGPOwner then self.OGPOwner:Choose(option.id) end
     end,
@@ -175,8 +178,8 @@ Components.Register("DropdownList", {
         local native = Theme.Paint("Menu", self, w, h, {})
         if not native then Draw.Box(0, 0, w, h, "surface", "border") end
         local rowH = Theme.Number("controlHeight")
-        local _, my = self:LocalCursorPos()
-        local hovered = self:IsHovered() and select(2, self:_RowAt(my)) or nil
+        local _, my = self:GetCursor()
+        local hovered = self:IsOver() and select(2, self:_RowAt(my)) or nil
         for i, option in ipairs(self._options) do
             local y = (i - 1) * rowH
             local over = i == hovered
@@ -249,6 +252,7 @@ Components.Register("Dropdown", {
     -- The player picked an option in the list.
     Choose = function(self, id)
         closeList()
+        Components.Sound(self, "select")
         self:SetValue(id)
     end,
 
@@ -275,6 +279,7 @@ Components.Register("Dropdown", {
 
     OnMousePressed = function(self, code)
         if code ~= MOUSE_LEFT then return end
+        Components.Sound(self, "click")
         if self:IsOpen() then self:Close() else self:Open() end
     end,
 
@@ -286,9 +291,9 @@ Components.Register("Dropdown", {
     end,
 
     Paint = function(self, w, h)
-        local state = { hovered = self:IsHovered(), open = self:IsOpen(), down = self:IsOpen() }
+        local state = { hovered = self:IsOver(), open = self:IsOpen(), down = self:IsOpen() }
         local native, nativeText = Theme.Paint("Dropdown", self, w, h, state)
-        if not native then Draw.Box(0, 0, w, h, self:IsHovered() and "hover" or "surface", "border") end
+        if not native then Draw.Box(0, 0, w, h, self:IsOver() and "hover" or "surface", "border") end
         local option = self._value ~= nil and self:_Find(self._value)
         Draw.Text(option and option.label or "", "fontBody", Theme.Number("controlInset"), h / 2, nativeText or "surfaceText", TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
         if not Theme.Paint("DropdownArrow", self, 15, 15, state, w - 19, math.floor(h / 2) - 7) then

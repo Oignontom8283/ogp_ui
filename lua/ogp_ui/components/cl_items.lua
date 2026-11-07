@@ -28,6 +28,7 @@ local function receive(slot, dragged, doDrop)
     end
     slot._refuse, slot._target = false, true
     if not doDrop then return end
+    Components.Sound(slot, "drop")
     slot._target = false
     slot:_Put(theirs)
     from:_Put(mine)
@@ -73,14 +74,15 @@ Components.Register("ItemSlot", {
     DragHoverEnd = function(self) self._target, self._refuse = false, false end,
 
     OnMousePressed = function(self, code)
-        if self._item and self:IsDraggable() then
-            self:MouseCapture(true)
+        if self._item and self:IsDraggable() and not Components.VirtualRoot(self) then
+            Components.Sound(self, "click")
+            self:CaptureMouse(true)
             self:DragMousePress(code)
         end
     end,
 
     OnMouseReleased = function(self, code)
-        self:MouseCapture(false)
+        self:CaptureMouse(false)
         self:DragMouseRelease(code)
     end,
 
@@ -91,9 +93,9 @@ Components.Register("ItemSlot", {
     end,
 
     Paint = function(self, w, h)
-        local drawn, native = Theme.Paint("Slot", self, w, h, { hovered = self:IsHovered(), target = self._target })
+        local drawn, native = Theme.Paint("Slot", self, w, h, { hovered = self:IsOver(), target = self._target })
         if not drawn then
-            local border = self._refuse and "danger" or ((self._target or self:IsHovered()) and "accent" or "border")
+            local border = self._refuse and "danger" or ((self._target or self:IsOver()) and "accent" or "border")
             Draw.Box(0, 0, w, h, "surface", border)
         end
         local textColor = native or "surfaceText"

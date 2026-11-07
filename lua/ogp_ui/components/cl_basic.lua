@@ -30,7 +30,7 @@ Components.Register("Label", {
         local x, xAlign = 0, TEXT_ALIGN_LEFT
         if self._align == "center" then x, xAlign = w / 2, TEXT_ALIGN_CENTER
         elseif self._align == "right" then x, xAlign = w, TEXT_ALIGN_RIGHT end
-        Draw.Text(self._text, self._font, x, h / 2, self._color, xAlign, TEXT_ALIGN_CENTER)
+        Draw.Text(self._text, self._font, x, h / 2, Draw.GroundColor(self, self._color), xAlign, TEXT_ALIGN_CENTER)
     end,
 })
 
@@ -45,8 +45,12 @@ Components.Register("Button", {
 
     SetText = function(self, text) self._text = tostring(text); self:InvalidateLayout() end,
     GetText = function(self) return self._text end,
-    -- "default", "accent" (the main button) or "danger".
-    SetStyle = function(self, style) self._style = style end,
+    -- The tone of the button: "default", "accent" (the main button), "danger", "success", "warning", or a Color of your own.
+    SetStyle = function(self, style)
+        if not Components.IsTone(style) then error("Button: unknown style '" .. tostring(style) .. "' (default, accent, danger, success, warning, or a Color)", 2) end
+        self._style = style
+    end,
+    GetStyle = function(self) return self._style end,
     SetEnabled = function(self, enabled) self._enabled = enabled ~= false end,
     IsEnabled = function(self) return self._enabled end,
 
@@ -60,15 +64,22 @@ Components.Register("Button", {
     OnMousePressed = function(self, code)
         if code == MOUSE_LEFT and self._enabled then
             self._pressed = true
-            self:MouseCapture(true)
+            self:CaptureMouse(true)
         end
     end,
 
     OnMouseReleased = function(self, code)
         if code ~= MOUSE_LEFT or not self._pressed then return end
         self._pressed = false
-        self:MouseCapture(false)
-        if self._enabled and self:IsHovered() then self:DoClick() end
+        self:CaptureMouse(false)
+        if self._enabled and self:IsOver() then
+            Components.Sound(self, "click")
+            self:DoClick()
+        end
+    end,
+
+    OnCursorEntered = function(self)
+        if self._enabled then Components.Sound(self, "hover") end
     end,
 
     GetPreferredSize = function(self)
@@ -78,22 +89,24 @@ Components.Register("Button", {
     end,
 
     Paint = function(self, w, h)
-        local fill, textColor = "surface", "surfaceText"
-        if self._style == "accent" then fill, textColor = "accent", "accentText"
-        elseif self._style == "danger" then fill, textColor = "danger", "accentText" end
-
-        if not self._enabled then
-            fill, textColor = "surface", "surfaceTextMuted"
-        elseif self._pressed then
-            if self._style == "default" then fill = "pressed" end
-        elseif self:IsHovered() and self._style == "default" then
-            fill = "hover"
-        end
-        local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = self:IsHovered(), down = self._pressed, disabled = not self._enabled })
+        local tone = self._enabled and Components.ToneColor(self._style) or nil
+        local hovered, down = self:IsOver(), self._pressed
+        local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = hovered, down = down, disabled = not self._enabled, tint = tone })
+        local textColor
         if native then
-            -- the theme drew the button; it may also say what color its text has in each state
-            textColor = nativeText or (self._enabled and "surfaceText" or "surfaceTextMuted")
+            -- the theme drew the button (tinted with the tone, if it has one); it may also say what color its text has in each state
+            textColor = tone and Components.ReadableOn(tone) or nativeText or (self._enabled and "surfaceText" or "surfaceTextMuted")
         else
+            local fill
+            if not self._enabled then
+                fill, textColor = "surface", "surfaceTextMuted"
+            elseif tone then
+                fill = down and Components.Shade(tone, 0.82) or (hovered and Components.Shade(tone, 1.15) or tone)
+                textColor = (self._style == "accent" or self._style == "danger") and "accentText" or Components.ReadableOn(tone)
+            else
+                fill = down and "pressed" or (hovered and "hover" or "surface")
+                textColor = "surfaceText"
+            end
             Draw.Box(0, 0, w, h, fill, "border")
         end
         Draw.Text(self:GetDisplayText(), "fontBody", w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
@@ -124,8 +137,9 @@ Components.Register("Progress", {
     -- From 0 to 1.
     SetValue = function(self, value) self._value = clamp(value, 0, 1) end,
     GetValue = function(self) return self._value end,
-    -- The color token of the filled part: "accent" (default), "danger", "success", "warning".
-    SetColorToken = function(self, token) self._color = token end,
+    -- The color of the filled part: a color token ("accent" by default, "danger", "success", "warning"...) or a Color of your own,
+    -- which a theme that draws with a skin applies on its textures as well.
+    SetColorToken = function(self, token) self._color, self._colorSet = token, true end,
     -- Text written over the bar.
     SetText = function(self, text) self._text = text end,
 
@@ -135,12 +149,13 @@ Components.Register("Progress", {
     end,
 
     Paint = function(self, w, h)
-        local native, nativeText = Theme.Paint("Progress", self, w, h, { fraction = self._value })
+        local fillColor = Draw.Color(self._color)
+        local native, nativeText = Theme.Paint("Progress", self, w, h, { fraction = self._value, tint = self._colorSet and fillColor or nil })
         if not native then
             Draw.Box(0, 0, w, h, "surface", "border")
             local bw = Theme.Number("borderWidth")
             local filled = math.floor((w - 2 * bw) * self._value)
-            if filled > 0 then draw.RoundedBox(0, bw, bw, filled, h - 2 * bw, Theme.Color(self._color)) end
+            if filled > 0 then draw.RoundedBox(0, bw, bw, filled, h - 2 * bw, fillColor) end
         end
         if self._text then Draw.Text(self._text, "fontSmall", w / 2, h / 2, nativeText or "surfaceText", TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER) end
     end,

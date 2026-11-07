@@ -275,6 +275,7 @@ Components.Register("Window", {
         self:SetKeyboardInputEnabled(self._wantsKeyboard)
         self:InvalidateLayout(true)
         Windows.Focus(self)
+        Components.Sound(self, "open")
         Components.Fire(self, "OnOpen")
     end,
 
@@ -293,6 +294,7 @@ Components.Register("Window", {
     Close = function(self, reason)
         if not self._open then return end
         UI.Debug.Log("window %s closes (%s)", tostring(self._id), tostring(reason or "asked"))
+        Components.Sound(self, "close")
         self._open = false
         self:EndDrag()
         self:SetVisible(false)

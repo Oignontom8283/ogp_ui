@@ -1,7 +1,7 @@
 -- Design tokens: the named values a theme gives (colors, sizes, fonts). Components never hold a color or a size of their
 -- own; they ask for a token, so the same component looks different in every theme.
 --
--- A token has a name, a kind (color, number or font) and a default. Addons that write their own components can define
+-- A token has a name, a kind (color, number, font or sound) and a default. Addons that write their own components can define
 -- their own tokens with Tokens.Define; every theme then gives them a value or falls back to the default.
 
 OGP.UI = OGP.UI or {}
@@ -18,9 +18,13 @@ local NAME_PATTERN = "^[a-z][A-Za-z0-9]*$"
 --   color  { r, g, b [, a] } with values from 0 to 255          font  { name = "Tahoma", size = 15 [, weight, italic, antialias] },
 --                                                                      or the name of a font the game already has ("DermaDefault")
 --   number any finite number
+--   sound  the path of a sound the game has ("garrysmod/ui_click.wav"), or "" for none
 function Tokens.Check(kind, value)
     if kind == "number" then
         if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then return false, "expected a number" end
+        return true, value
+    elseif kind == "sound" then
+        if type(value) ~= "string" then return false, "expected the path of a sound, such as \"garrysmod/ui_click.wav\" (or \"\" for none)" end
         return true, value
     elseif kind == "color" then
         if type(value) ~= "table" then return false, "expected a color such as Color(255, 255, 255)" end
@@ -85,6 +89,29 @@ Tokens.Define("surfaceText", "color", rgb(235, 235, 235), "Text on controls (but
 Tokens.Define("textMuted", "color", rgb(160, 160, 160), "Secondary text and disabled controls")
 Tokens.Define("surfaceTextMuted", "color", rgb(130, 130, 130), "Secondary text on controls (a disabled button, the legend of a chart): the muted text color unless the theme says otherwise", "textMuted")
 Tokens.Define("heading", "color", rgb(66, 139, 202), "Titles of sections, on the background of a window: the accent color unless the theme says otherwise", "accent")
+-- The text of a window is written on one of three grounds: the dark window itself, the body of a page or a section (which a theme can
+-- make lighter), or a control (the lightest). Each ground has its text, its muted text and its heading, so that the text can be read
+-- on all of them; a theme that does not give them has the ones of the window.
+Tokens.Define("bodyBackground", "color", rgb(45, 45, 45), "The ground of the body of a page of tabs and of a section that opens, as it looks (to check the text on it)", "background")
+Tokens.Define("bodyText", "color", rgb(235, 235, 235), "Normal text on the body of a page or a section", "text")
+Tokens.Define("bodyTextMuted", "color", rgb(160, 160, 160), "Secondary text on the body of a page or a section", "textMuted")
+Tokens.Define("bodyHeading", "color", rgb(66, 139, 202), "Titles of sections on the body of a page or a section", "heading")
+Tokens.Define("surfaceHeading", "color", rgb(66, 139, 202), "Titles of sections on a control or a panel of the surface color", "heading")
+-- The looks of an area (see Panel:SetLook): "inset" (a recessed area, like the text of the game's console), "glass" (a translucent dark
+-- area, like the frame of the spawn menu) and "list" (a light list with lines that alternate, like the tool menu). The text on an inset
+-- area has its own colors, and the lines of a list as well.
+Tokens.Define("insetBackground", "color", rgb(20, 20, 24), "A recessed area: the text of a console, a log")
+Tokens.Define("insetText", "color", rgb(235, 235, 235), "Normal text on a recessed area", "text")
+Tokens.Define("insetTextMuted", "color", rgb(160, 160, 160), "Secondary text on a recessed area", "textMuted")
+Tokens.Define("insetHeading", "color", rgb(66, 139, 202), "Titles on a recessed area", "heading")
+Tokens.Define("glassBackground", "color", rgb(0, 0, 0, 150), "A translucent area over the game")
+Tokens.Define("listLine", "color", rgb(60, 60, 60), "A line of a list", "surface")
+Tokens.Define("listLineAlt", "color", rgb(75, 75, 75), "Every other line of a list", "surfaceAlt")
+Tokens.Define("listSelected", "color", rgb(66, 139, 202), "The line of a list that is chosen", "accent")
+Tokens.Define("listText", "color", rgb(235, 235, 235), "The text of a line of a list", "surfaceText")
+Tokens.Define("listItemHeight", "number", 26, "The height of a line of a list", "controlHeight")
+Tokens.Define("categoryHeight", "number", 26, "The height of the title of a category of a list", "controlHeight")
+Tokens.Define("listTextAlign", "number", 0, "Where the text of a line of a list is: 0 on the left, 1 in the middle")
 Tokens.Define("accent", "color", rgb(66, 139, 202), "Highlights: the filled part of a slider, the focus, the main button")
 Tokens.Define("accentText", "color", rgb(255, 255, 255), "Text on top of the accent color")
 Tokens.Define("hover", "color", rgb(88, 88, 88), "A control under the mouse")
@@ -116,6 +143,18 @@ Tokens.Define("tabOverlap", "number", 0, "How much neighbouring tabs overlap")
 Tokens.Define("tabPadding", "number", 8, "The space on each side of the text of a tab", "padding")
 Tokens.Define("tabTextTop", "number", 0, "Where the text of a tab starts, from its top (0: the text is centered)")
 Tokens.Define("tabsInset", "number", 0, "The space between the frame of the tabs and the page inside it")
+
+-- Sounds: played by the components when the player uses them. A theme gives its own (the game's themes give the sounds of the game's
+-- menus); a component or a window can say another sound, or none, for its own use (see Components.Sound).
+Tokens.Define("soundClick", "sound", "", "A button pressed")
+Tokens.Define("soundHover", "sound", "", "The mouse goes over a button")
+Tokens.Define("soundToggle", "sound", "", "A box checked or unchecked, a section opened or closed", "soundClick")
+Tokens.Define("soundSelect", "sound", "", "An option, a line or a radio button chosen", "soundClick")
+Tokens.Define("soundTab", "sound", "", "Another tab shown", "soundClick")
+Tokens.Define("soundDrop", "sound", "", "An item dropped in a slot", "soundClick")
+Tokens.Define("soundOpen", "sound", "", "A window opens")
+Tokens.Define("soundClose", "sound", "", "A window closes")
+Tokens.Define("soundError", "sound", "", "Something refused")
 
 -- Fonts
 Tokens.Define("fontBody", "font", { name = "Tahoma", size = 15, weight = 500 }, "Normal text")

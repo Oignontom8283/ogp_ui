@@ -437,6 +437,77 @@ return function(T, Mock, root, coreRoot)
         T.eq(UI.Components.ThemeOf(list), "terminal")
     end)
 
+    -- Tones -----------------------------------------------------------------------------------------------------------------------
+
+    T.test("a button has the color of a role of the theme or one of its own, lighter under the mouse and darker pressed", function()
+        local _, _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        local function fillOf(button)
+            client:ClearDrawn()
+            button:Paint(100, 26)
+            return lastBoxColor(client)
+        end
+        local tokens = UI.Themes.Resolve(UI.Theme.GetId())
+        local function same(c, o) return c.r == o.r and c.g == o.g and c.b == o.b end
+
+        local plain = UI.Create("Button", nil, { Text = "x", Size = { 100, 26 } })
+        T.truthy(same(fillOf(plain), tokens.surface))
+        for _, role in ipairs({ "accent", "danger", "success", "warning" }) do
+            local button = UI.Create("Button", nil, { Text = role, Style = role, Size = { 100, 26 } })
+            T.truthy(same(fillOf(button), tokens[role]), role .. ": the color of the role")
+        end
+
+        local mine = env.Color(200, 100, 20)
+        local custom = UI.Create("Button", nil, { Text = "mine", Style = mine, Size = { 100, 26 } })
+        T.truthy(same(fillOf(custom), mine), "a color of its own")
+        local sx, sy = custom:LocalToScreen(3, 3)
+        client:MoveMouse(sx, sy)
+        local lighter = fillOf(custom)
+        T.truthy(lighter.r > mine.r, "lighter under the mouse")
+        custom._pressed = true
+        local darker = fillOf(custom)
+        T.truthy(darker.r < mine.r, "darker while pressed")
+        custom._pressed = false
+        custom:SetEnabled(false)
+        T.truthy(same(fillOf(custom), tokens.surface), "a button that is off has no color")
+        T.raises(function() UI.Create("Button", nil, { Style = "blue" }) end, "unknown style")
+        T.raises(function() UI.Components.ToneColor("blue") end, "unknown tone")
+        T.eq(UI.Components.ToneColor("default"), nil)
+        T.eq(UI.Components.ToneColor(nil), nil)
+        T.eq(custom:GetStyle(), mine)
+    end)
+
+    T.test("the text on a button of a color of its own can be read: dark on a light color, light on a dark one", function()
+        local _, _, client, UI, env = setup()
+        client:MoveMouse(1900, 1000)
+        local function textOf(color)
+            local button = UI.Create("Button", nil, { Text = "t", Style = color, Size = { 100, 26 } })
+            client:ClearDrawn()
+            button:Paint(100, 26)
+            for _, d in ipairs(client.drawn) do if d[1] == "text" then return d[6] end end
+        end
+        local onLight = textOf(env.Color(250, 250, 120))
+        local onDark = textOf(env.Color(20, 20, 90))
+        T.truthy(onLight.r < 100, "dark on yellow")
+        T.truthy(onDark.r > 200, "light on dark blue")
+    end)
+
+    T.test("a progress bar is filled with a color token or a color of its own", function()
+        local _, _, client, UI, env = setup()
+        local bar = UI.Create("Progress", nil, { Value = 0.5, Size = { 100, 20 } })
+        local function fillOf()
+            client:ClearDrawn()
+            bar:Paint(100, 20)
+            return lastBoxColor(client)
+        end
+        local tokens = UI.Themes.Resolve(UI.Theme.GetId())
+        T.eq(fillOf().r, tokens.accent.r)
+        bar:SetColorToken("danger")
+        T.eq(fillOf().r, tokens.danger.r)
+        bar:SetColorToken(env.Color(1, 2, 3))
+        T.eq(fillOf().g, 2)
+    end)
+
     -- Text entry --------------------------------------------------------------------------------------------------------
 
     T.test("a text entry reports Enter and typing through its own callbacks", function()

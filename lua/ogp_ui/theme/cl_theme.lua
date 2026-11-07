@@ -110,6 +110,11 @@ end
 -- The value of a color or number token.
 function Theme.Color(name) return token(name) end
 function Theme.Number(name) return token(name) end
+-- The path of the sound of a sound token, "" when the theme gives none.
+function Theme.Sound(name)
+    local v = view.tokens[name]
+    return type(v) == "string" and v or ""
+end
 
 -- Painters ---------------------------------------------------------------------------------------------------------------------
 

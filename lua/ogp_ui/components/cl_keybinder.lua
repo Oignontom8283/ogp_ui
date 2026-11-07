@@ -84,6 +84,7 @@ Components.Register("KeyBinder", {
     CancelCapture = function(self) stopCapture(self) end,
 
     DoClick = function(self)
+        Components.Sound(self, "click")
         if self._capturing then self:CancelCapture() else self:StartCapture() end
     end,
 
@@ -116,8 +117,8 @@ Components.Register("KeyBinder", {
         local fill, border = "surface", "border"
         if self._capturing then fill, border = "pressed", "accent"
         elseif self._notice then border = "danger"
-        elseif self:IsHovered() then fill = "hover" end
-        local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = self:IsHovered(), down = self._capturing })
+        elseif self:IsOver() then fill = "hover" end
+        local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = self:IsOver(), down = self._capturing })
         if not native then Draw.Box(0, 0, w, h, fill, border) end
         local textColor = nativeText or (self._capturing and not native and "accent" or "surfaceText")
         Draw.Text(self:GetDisplayText(), "fontBody", w / 2, h / 2, self._notice and "danger" or textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
