@@ -25,6 +25,8 @@ local cacheVersion = -1
 local ID_PATTERN = "^[a-z][a-z0-9_]*$"
 local MAX_DEPTH = 10
 
+local painters = {} -- see Themes.GetPainter
+
 function Themes.Register(id, def)
     if type(id) ~= "string" or not string.match(id, ID_PATTERN) then
         error("OGP.UI.Themes.Register: invalid theme id '" .. tostring(id) .. "' (lowercase letters, digits, underscores)", 2)
@@ -64,6 +66,7 @@ function Themes.Register(id, def)
         tokens = tokens,
     }
     cache = {}
+    painters = {}
     hook.Run("OGPUI.ThemeRegistered", id)
 end
 
@@ -73,16 +76,25 @@ function Themes.SetPaint(id, kind, painter)
     if not theme then error("OGP.UI.Themes.SetPaint: the theme '" .. tostring(id) .. "' is not registered", 2) end
     if type(painter) ~= "function" then error("OGP.UI.Themes.SetPaint: expected a function", 2) end
     theme.paint[kind] = painter
+    painters = {}
 end
 
 -- The painter of a kind of control in a theme: its own, else its base's. nil if there is none.
+-- It is asked for every control at every frame, so the answer (the chain of bases is walked once) is kept in painters[id][kind]
+-- (false: none), until a theme or a painter is added.
 function Themes.GetPainter(id, kind)
+    local byKind = painters[id]
+    if not byKind then byKind = {}; painters[id] = byKind end
+    local found = byKind[kind]
+    if found ~= nil then return found or nil end
     local theme, depth = Themes._themes[id], 0
+    found = false
     while theme and depth < MAX_DEPTH do
-        if theme.paint[kind] then return theme.paint[kind] end
+        if theme.paint[kind] then found = theme.paint[kind] break end
         theme, depth = theme.base and Themes._themes[theme.base] or nil, depth + 1
     end
-    return nil
+    byKind[kind] = found
+    return found or nil
 end
 
 function Themes.Exists(id) return Themes._themes[id] ~= nil end

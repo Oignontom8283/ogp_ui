@@ -58,15 +58,39 @@ end
 -- A theme of its own ------------------------------------------------------------------------------------------------------
 
 -- The theme a panel is drawn with when it (or a panel above it, or the panel that opened it) has one of its own: SetTheme("terminal").
-function Components.ThemeOf(panel)
-    local steps = 0
-    while IsValid(panel) and steps < 64 do
-        local id = panel.OGPTheme
-        if id then return id end
-        panel = panel.OGPOwner or panel:GetParent()
+-- What a panel inherits from the panels above it (its theme, its ground, its virtual root) is looked for once and kept on the panel,
+-- not walked again at every draw, every mouse move and every layout of every component. The answer holds until something that can
+-- change it happens: Components.Touch() (a theme, a ground or a root is set somewhere), the panel having another parent or owner, or
+-- about two seconds of frames (the net for a panel moved far above this one, which the panel cannot see).
+local epoch = 1
+local lookState = {} -- the state given to the painter of a look: one table, refilled at each draw
+local LIFETIME = 120 -- frames
+
+function Components.Touch() epoch = epoch + 1 end
+
+local function inherited(panel)
+    local c = panel.OGPInherited
+    local parent, owner, frame = panel:GetParent(), panel.OGPOwner, FrameNumber()
+    if c and c.epoch == epoch and c.parent == parent and c.owner == owner and frame <= c.expires then return c end
+    c = c or {}
+    local theme, ground, virtual
+    local p, steps = panel, 0
+    while IsValid(p) and steps < 64 do
+        if theme == nil and p.OGPTheme then theme = p.OGPTheme end
+        if ground == nil and p.OGPGround then ground = p.OGPGround end
+        if virtual == nil and p.OGPVirtual then virtual = p end
+        p = p.OGPOwner or p:GetParent()
         steps = steps + 1
     end
-    return nil
+    c.epoch, c.parent, c.owner, c.expires = epoch, parent, owner, frame + LIFETIME
+    c.theme, c.ground, c.virtual = theme or false, ground or "window", virtual or false
+    panel.OGPInherited = c
+    return c
+end
+
+function Components.ThemeOf(panel)
+    if not IsValid(panel) then return nil end
+    return inherited(panel).theme or nil
 end
 
 -- Tells a panel and everything inside it that its theme changed (sizes and fonts are asked again).
@@ -104,14 +128,8 @@ local GROUNDS = {
 }
 
 function Components.GroundOf(panel)
-    local steps = 0
-    while IsValid(panel) and steps < 64 do
-        local ground = panel.OGPGround
-        if ground then return ground end
-        panel = panel.OGPOwner or panel:GetParent()
-        steps = steps + 1
-    end
-    return "window"
+    if not IsValid(panel) then return "window" end
+    return inherited(panel).ground
 end
 
 -- The color token to write with: the text, muted text and heading tokens become the ones of the ground the panel is on; any other
@@ -127,13 +145,8 @@ end
 -- cursor (OGPCursor), the panel that is under it (OGPHover) and the panel that holds the mouse (OGPCaptured). The panel that holds
 -- them is the virtual root. Everything under it asks its cursor from the root instead of from the game.
 function Components.VirtualRoot(panel)
-    local steps = 0
-    while IsValid(panel) and steps < 64 do
-        if panel.OGPVirtual then return panel end
-        panel = panel.OGPOwner or panel:GetParent()
-        steps = steps + 1
-    end
-    return nil
+    if not IsValid(panel) then return nil end
+    return inherited(panel).virtual or nil
 end
 
 -- Tones: the color of a button, a bar... --------------------------------------------------------------------------------------------
@@ -426,6 +439,7 @@ Components.Register("Base", {
     SetTheme = function(self, id)
         if id ~= nil and not UI.Themes.Exists(id) then error("unknown theme '" .. tostring(id) .. "'", 2) end
         self.OGPTheme = id
+        Components.Touch()
         Components.Retheme(self)
         self:InvalidateLayout(true)
     end,
@@ -496,6 +510,7 @@ Components.Register("Panel", {
         if look ~= nil and grounds[look] == nil then error("Panel: unknown look '" .. tostring(look) .. "' (default, inset, glass, list)", 2) end
         self._look = (look ~= "default") and look or nil
         self.OGPGround = grounds[look or "default"] or nil
+        Components.Touch()
     end,
     GetLook = function(self) return self._look end,
 
@@ -504,6 +519,7 @@ Components.Register("Panel", {
         self._fill, self._border = fill, border
         -- what is written on a fill of the color of the controls is written like on a control
         self.OGPGround = (fill == "surface" or fill == "hover") and "surface" or nil
+        Components.Touch()
     end,
 
     GetPreferredSize = function(self)
@@ -528,13 +544,14 @@ Components.Register("Panel", {
     Paint = function(self, w, h)
         local look = self._look
         if look then
-            if not Theme.Paint("Look", self, w, h, { look = look }) then
+            lookState.look = look
+            if not Theme.Paint("Look", self, w, h, lookState) then
                 -- by the tokens: a recess, glass over the game, a list
                 local fill = (look == "inset" and "insetBackground") or (look == "glass" and "glassBackground") or "listLine"
                 Draw.Box(0, 0, w, h, fill, look ~= "glass" and "border" or nil)
             end
             return
         end
-        if self._fill and not Theme.Paint("Panel", self, w, h, {}) then Draw.Box(0, 0, w, h, self._fill, self._border) end
+        if self._fill and not Theme.Paint("Panel", self, w, h) then Draw.Box(0, 0, w, h, self._fill, self._border) end
     end,
 })

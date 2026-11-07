@@ -424,6 +424,7 @@ function UI.World(args)
     self.panel:SetPaintedManually(true)
     self.panel:SetMouseInputEnabled(false)
     self.panel.OGPVirtual = self.interact -- its own cursor: see Components.VirtualRoot
+    UI.Components.Touch()
     self.panel:SetLayout("fill", {})
     self.panel:SetSize(self.size[1], self.size[2])
     self.panel:SetPos(0, 0)

@@ -38,6 +38,7 @@ Components.Register("Tabs", {
         local page = UI.Create("Panel", self)
         page:SetLayout("stack", { gap = "gap", padding = "padding" })
         page.OGPGround = "body"
+        Components.Touch()
         self._tabs[#self._tabs + 1] = { title = tostring(title), page = page }
         page:SetVisible(#self._tabs == self._selected)
         self:InvalidateLayout()
@@ -167,6 +168,7 @@ Components.Register("Collapsible", {
         self._content = UI.Create("Panel", self)
         self._content:SetLayout("stack", { gap = "gap" })
         self._content.OGPGround = "body"
+        Components.Touch()
         self:SetMouseInputEnabled(true)
     end,
 

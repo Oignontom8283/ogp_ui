@@ -118,11 +118,12 @@ end
 
 -- Painters ---------------------------------------------------------------------------------------------------------------------
 
-local failed = {}
+local failed = {} -- failed[themeId][kind] = true (nested: no string is made at every paint)
 
 -- True if the theme being shown draws this kind of control itself.
 function Theme.HasPainter(kind)
-    return Themes.GetPainter(view.id, kind) ~= nil and not failed[view.id .. "/" .. kind]
+    local gaveUp = failed[view.id]
+    return Themes.GetPainter(view.id, kind) ~= nil and not (gaveUp and gaveUp[kind])
 end
 
 -- Asks the theme to draw the background of a kind of control at (x, y) with the size w x h. `state` says what the control
@@ -147,9 +148,11 @@ local function paintMoved(painter, panel, w, h, state, x, y)
 end
 
 function Theme.Paint(kind, panel, w, h, state, x, y)
-    local key = tostring(view.id) .. "/" .. kind
-    local painter = Themes.GetPainter(view.id, kind)
-    if not painter or failed[key] then return false end
+    local id = view.id
+    local painter = Themes.GetPainter(id, kind)
+    if not painter then return false end
+    local gaveUp = failed[id]
+    if gaveUp and gaveUp[kind] then return false end
     state = state or NO_STATE
     local ok, drawn, extra
     if x and x ~= 0 or y and y ~= 0 then
@@ -158,7 +161,8 @@ function Theme.Paint(kind, panel, w, h, state, x, y)
         ok, drawn, extra = pcall(painter, panel, w, h, state)
     end
     if not ok then
-        failed[key] = true
+        if not gaveUp then gaveUp = {}; failed[id] = gaveUp end
+        gaveUp[kind] = true
         OGP.Log.Warn("the '%s' painter of theme '%s' failed (%s); the plain drawing is used instead", kind, tostring(view.id), tostring(drawn))
         return false
     end
@@ -168,7 +172,9 @@ end
 -- The kinds whose painter failed, for the diagnostics.
 function Theme.FailedPainters()
     local list = {}
-    for key in pairs(failed) do list[#list + 1] = key end
+    for id, kinds in pairs(failed) do
+        for kind in pairs(kinds) do list[#list + 1] = tostring(id) .. "/" .. kind end
+    end
     table.sort(list)
     return list
 end

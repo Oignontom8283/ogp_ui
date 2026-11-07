@@ -264,6 +264,7 @@ Components.Register("Dropdown", {
         local rowH = Theme.Number("controlHeight")
         local list = UI.Create("DropdownList", vgui.GetWorldPanel())
         list.OGPOwner = self
+        Components.Touch()
         list:SetOptions(self._options, self._value)
         local x, y = self:LocalToScreen(0, self:GetTall())
         list:SetPos(x, y)
