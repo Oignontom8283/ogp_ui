@@ -163,6 +163,18 @@ Components.Register("Progress", {
             local filled = math.floor((w - 2 * bw) * self._value)
             if filled > 0 then draw.RoundedBox(0, bw, bw, filled, h - 2 * bw, fillColor) end
         end
-        if self._text then Draw.Text(self._text, "fontSmall", w / 2, h / 2, nativeText or "surfaceText", TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER) end
+        if self._text then
+            -- the text lies over the empty track and over the fill: a color that can be read on both
+            local textColor, outline = nativeText, nil
+            if not textColor then
+                textColor, outline = Components.ReadableOnBoth(Theme.Color("surfaceText"), Theme.Color("surface"), fillColor)
+            end
+            if outline then
+                for _, d in ipairs({ { -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 } }) do
+                    Draw.Text(self._text, "fontSmall", w / 2 + d[1], h / 2 + d[2], outline, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+                end
+            end
+            Draw.Text(self._text, "fontSmall", w / 2, h / 2, textColor, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
+        end
     end,
 })

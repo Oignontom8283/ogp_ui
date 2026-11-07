@@ -73,15 +73,31 @@ local function use(name, panel, w, h, state)
     return true
 end
 
--- The color the skin gives to the text of a button, by what it is doing (vgui/dbutton.lua, UpdateColours)
+local function isDarkRP()
+    local s = skin()
+    return s ~= nil and s.PrintName == "DarkRP"
+end
+
+-- The color the skin gives to the text of a button, by what it is doing (vgui/dbutton.lua, UpdateColours). DarkRP's own are blue on
+-- its navy hovered button and grey on its navy dead one, which cannot be read: white and a lighter grey are used there.
 local function buttonText(state)
     local s = skin()
     local colours = s and s.Colours and s.Colours.Button
     if not colours then return nil end
-    if state.disabled then return colours.Disabled end
+    local darkrp = isDarkRP()
+    if state.disabled then return darkrp and Color(150, 150, 150) or colours.Disabled end
     if state.down or state.open then return colours.Down end
-    if state.hovered then return colours.Hover end
+    if state.hovered then return darkrp and colours.Normal or colours.Hover end
     return colours.Normal
+end
+
+-- The text of a combo box and of the lines of its menu. They are drawn on light textures (a grey box, a white menu, a light blue when
+-- it is open or hovered), but the skin of DarkRP gives its buttons a white text (and white on the light blue of the default skin cannot
+-- be read either): the dark label color of the skin is used there; the default skin's own colors are kept where they can be read.
+local function lightText(state)
+    local dark = labelColor("Dark")
+    if dark and (isDarkRP() or state.open or state.down or state.hovered) and not state.disabled then return dark end
+    return buttonText(state)
 end
 
 -- Gives a painter to every theme that draws with a skin; the painter finds the skin of the theme it is called for.
@@ -98,8 +114,8 @@ end
 -- Kinds drawn by a skin function; the ones with text give the text color back
 local SIMPLE = {
     Button = { "PaintButton", buttonText },
-    Dropdown = { "PaintComboBox", buttonText },
-    MenuOption = { "PaintMenuOption", buttonText },
+    Dropdown = { "PaintComboBox", lightText },
+    MenuOption = { "PaintMenuOption", lightText },
     WindowClose = { "PaintWindowCloseButton" },
     Checkbox = { "PaintCheckBox" },
     SliderTrack = { "PaintNumSlider" },

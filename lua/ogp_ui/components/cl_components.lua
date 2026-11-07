@@ -186,6 +186,21 @@ function Components.ReadableOn(color)
     return lum > 0.4 and Color(10, 10, 10) or Color(255, 255, 255)
 end
 
+-- The text color to write on two things at once (a bar's empty track and its fill): the preferred one when it can be read on both,
+-- else the black or the white that can be read the most on the worse of the two. When not even that reaches a ratio of 3 (a bright
+-- fill on a dark track), it also gives the color of an outline to draw around the text, which makes it readable on anything.
+function Components.ReadableOnBoth(preferred, a, b)
+    local function lin(c) c = c / 255 return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
+    local function lum(c) return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b) end
+    local function ratio(x, y) local hi, lo = math.max(lum(x), lum(y)), math.min(lum(x), lum(y)) return (hi + 0.05) / (lo + 0.05) end
+    local function worst(c) return math.min(ratio(c, a), ratio(c, b)) end
+    if worst(preferred) >= 3 then return preferred end
+    local black, white = Color(10, 10, 10), Color(255, 255, 255)
+    local best = worst(black) >= worst(white) and black or white
+    if worst(best) >= 3 then return best end
+    return best, best == black and white or black
+end
+
 -- Sounds ------------------------------------------------------------------------------------------------------------------------------
 
 -- The player can turn the sounds of the interface off (kept on their computer).
