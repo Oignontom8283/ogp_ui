@@ -68,7 +68,7 @@ end
 
 local GLOBAL = {
     grow = "Flex", color = "ColorToken", font = "FontToken", size = "PreferredSize", text = "Text",
-    visible = "Visible", enabled = "Enabled", style = "Style",
+    visible = "Visible", enabled = "Enabled", style = "Style", type = "Type", fit = "Fit", fit_max = "FitMax",
 }
 
 -- Properties the declaring handles itself; they are not passed to the component.

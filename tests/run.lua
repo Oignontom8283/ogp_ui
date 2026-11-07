@@ -18,7 +18,7 @@ local suites = {
     "components/test_keybinder",
     "components/test_widgets",
     "windows/test_windows",
-    "overlays/test_overlays",
+    "widgets/test_widgets",
     "mouse/test_mouse",
     "declare/test_declare",
     "declare/test_surfaces",

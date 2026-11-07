@@ -260,7 +260,7 @@ return function(T, Mock, root, coreRoot)
     T.test("a button is wide enough for its text", function()
         local _, _, _, UI = setup()
         local button = UI.Create("Button", nil, { Text = "Save" })
-        T.eq(button:GetPreferredSize(), 4 * 8 + 16)
+        T.eq(button:GetPreferredSize(), (UI.Draw.TextSize("Save", "fontBody")) + 16, "the width of its text and its padding")
     end)
 
     T.test("a checkbox toggles, tells its listener, and can be set silently", function()
@@ -780,5 +780,85 @@ return function(T, Mock, root, coreRoot)
         T.eq(UI.Themes.GetPainter("cachey", "Button"), painter, "the painter added is found at once")
         UI.Themes.Register("cachey", { name = "Cachey", base = "oignon" })
         T.eq(UI.Themes.GetPainter("cachey", "Button"), nil, "and gone when the theme is registered again")
+    end)
+
+    -- Text types and text that fits ------------------------------------------------------------------------------------------------
+
+    T.test("a label says what its text is, and the theme decides the font and the color", function()
+        local _, _, client, UI = setup()
+        local label = UI.Create("Label", nil, { Text = "Profile", Type = "title" })
+        T.eq(label:GetType(), "title")
+        local drawn = function()
+            client:ClearDrawn()
+            label:Paint(200, 20)
+            for _, d in ipairs(client.drawn) do if d[1] == "text" then return d end end
+        end
+        local title = drawn()
+        local theme = UI.Theme.Get()
+        T.eq(title[6].r, theme.heading.r, "a title has the color of headings")
+        label:SetType("caption")
+        local caption = drawn()
+        T.eq(caption[6].r, theme.textMuted.r, "a caption is muted")
+        T.truthy(caption[3] ~= title[3], "and has another font")
+        T.raises(function() label:SetType("loud") end, "unknown text type")
+        T.truthy(table.concat(UI.TextTypes.Names(), ","):find("danger", 1, true))
+    end)
+
+    T.test("an addon adds a text type, and only roles of color are allowed", function()
+        local _, _, client, UI = setup()
+        UI.TextTypes.Define("price", { font = "fontTitle", color = "success" })
+        local label = UI.Create("Label", nil, { Text = "$5", Type = "price" })
+        client:ClearDrawn()
+        label:Paint(100, 20)
+        local text
+        for _, d in ipairs(client.drawn) do if d[1] == "text" then text = d end end
+        T.eq(text[6].g, UI.Theme.Get().success.g)
+        T.raises(function() UI.TextTypes.Define("bad", { font = "fontBody", color = "pink" }) end, "must be a role")
+        T.raises(function() UI.TextTypes.Define("bad", { font = "fontBody" }) end, "give")
+    end)
+
+    T.test("a text that fits grows with its room, shrinks when it would not fit, and the sizes are few", function()
+        local _, _, client, UI = setup()
+        local label = UI.Create("Label", nil, { Text = "12 / 90", Type = "value", Fit = true })
+        local function size(w, h)
+            client:ClearDrawn()
+            label:Paint(w, h)
+            for _, d in ipairs(client.drawn) do if d[1] == "text" then return client:FontSize(d[3]) end end
+        end
+        local small, big = size(80, 20), size(320, 80)
+        T.truthy(small and big and big > small * 2, "four times the room, much bigger text")
+        T.truthy(big <= 200)
+        T.truthy(size(1000, 1000) <= 200, "never past the maximum")
+        label:SetFitMax(40)
+        T.truthy(size(1000, 1000) <= 40, "or the one the label was given")
+
+        label:SetFit("shrink")
+        label:SetFitMax(nil)
+        local base = UI.Theme.FontSize("fontTitle")
+        T.truthy(size(1000, 1000) <= base, "shrink never grows past the theme's size")
+        T.truthy(size(60, 14) < base, "but gets smaller when the room is short")
+        T.raises(function() label:SetFit("sometimes") end, "Fit is")
+
+        -- the same size twice is the same font (a font is made once)
+        local a, b = size(200, 50), size(200, 50)
+        T.eq(a, b)
+        local count = 0
+        for _ in pairs(client.fonts or {}) do count = count + 1 end
+        T.truthy(count < 80, "few fonts are made: " .. count)
+    end)
+
+    T.test("a text that fits is measured again when the theme changes", function()
+        local _, _, client, UI = setup()
+        local label = UI.Create("Label", nil, { Text = "Health", Type = "value", Fit = true })
+        client:ClearDrawn()
+        label:Paint(300, 60)
+        UI.Theme.SetActive("terminal")
+        label:OnThemeChanged()
+        client:ClearDrawn()
+        label:Paint(300, 60)
+        local text
+        for _, d in ipairs(client.drawn) do if d[1] == "text" then text = d end end
+        T.truthy(text, "drawn with the other theme")
+        T.falsy(string.find(client:Text(), "attempt to", 1, true))
     end)
 end

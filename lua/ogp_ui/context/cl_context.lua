@@ -1,4 +1,4 @@
--- The context menu (the player holds C): while it is open the mouse is free, so this is when windows and overlays can
+-- The context menu (the player holds C): while it is open the mouse is free, so this is when windows and widgets can
 -- be moved and when menus meant for it appear. This module knows whether it is open, keeps it open while the player works
 -- in one of our windows, and tells the others.
 --

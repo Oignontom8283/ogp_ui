@@ -166,7 +166,7 @@ Themes.Register("oignon", { name = "Oignon", description = "Sober dark grey with
 -- Garry's Mod: the game's own interface (Derma, Source 1). The values come from the game's own skin and its texture
 -- (lua/skins/default.lua, materials/gwenskin/GModDefault.png): grey windows with a lighter title bar and light text, light
 -- controls with dark text, square corners, Tahoma. On the client the controls are drawn with the skin itself (cl_gmod.lua);
--- these values are for what the skin has no control for (a progress label, an overlay) and for a game that has no skin.
+-- these values are for what the skin has no control for (a progress label, a HUD widget) and for a game that has no skin.
 Themes.Register("gmod", {
     name = "Garry's Mod",
     description = "The look of the game's own interface: grey windows, light controls, Tahoma.",

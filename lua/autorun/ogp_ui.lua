@@ -14,7 +14,7 @@ end
 OGP.Addon.Declare({
     id = "ogp_ui",
     name = "OGP UI",
-    description = "Themeable user interface for OGP addons: components, windows and overlays that all take their look from the server's theme.",
+    description = "Themeable user interface for OGP addons: components, windows and widgets that all take their look from the server's theme.",
     version = "0.1.0",
     requires = { ogp_core = ">=0.10" },
 })
@@ -34,7 +34,7 @@ local MODULES = {
     "components",
     "context",
     "windows",
-    "overlays",
+    "widgets",
     "declare",
 }
 

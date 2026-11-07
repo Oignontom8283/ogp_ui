@@ -21,6 +21,31 @@ Components.Register("Label", {
     SetColorToken = function(self, token) self._color = token end,
     SetAlign = function(self, align) self._align = align end,
 
+    -- The text by what it is ("title", "caption", "danger"...), see OGP.UI.TextTypes: the theme decides the font and the color.
+    SetType = function(self, name)
+        local def = UI.TextTypes.Get(name)
+        if not def then error("Label: unknown text type '" .. tostring(name) .. "' (" .. table.concat(UI.TextTypes.Names(), ", ") .. ")", 2) end
+        self._type, self._font, self._color = name, def.font, def.color
+        self._fitSize = nil
+        self:InvalidateLayout()
+    end,
+    GetType = function(self) return self._type end,
+
+    -- The text follows the size of the label: true makes it as big as the room allows (up to FitMax, 200 by default), "shrink" only
+    -- makes it smaller when it would not fit. A widget of the HUD that the player resizes is made of such labels.
+    SetFit = function(self, fit)
+        if fit ~= nil and fit ~= false and fit ~= true and fit ~= "shrink" then error("Label: Fit is true, \"shrink\" or false", 2) end
+        self._fit = fit or nil
+        self._fitSize = nil
+    end,
+    GetFit = function(self) return self._fit end,
+    SetFitMax = function(self, size) self._fitMax = size; self._fitSize = nil end,
+
+    OnThemeChanged = function(self)
+        self._fitSize = nil
+        self:InvalidateLayout(true) -- its size depends on the theme
+    end,
+
     GetPreferredSize = function(self)
         if self._prefW then return self._prefW, self._prefH end
         local w, h = Draw.TextSize(self._text, self._font)
@@ -31,6 +56,19 @@ Components.Register("Label", {
         local x, xAlign = 0, TEXT_ALIGN_LEFT
         if self._align == "center" then x, xAlign = w / 2, TEXT_ALIGN_CENTER
         elseif self._align == "right" then x, xAlign = w, TEXT_ALIGN_RIGHT end
+        if self._fit and self._text ~= "" then
+            local base = Theme.FontSize(self._font)
+            if base then
+                -- the size is looked for again only when the text or the room changes
+                if self._fitSize == nil or self._fitText ~= self._text or self._fitW ~= w or self._fitH ~= h then
+                    local highest = self._fit == "shrink" and base or (self._fitMax or 200)
+                    self._fitSize = Draw.FitSize(self._text, self._font, w, h, 6, highest)
+                    self._fitText, self._fitW, self._fitH = self._text, w, h
+                end
+                Draw.TextFont(self._text, Theme.FontSized(self._font, self._fitSize), x, h / 2, Draw.GroundColor(self, self._color), xAlign, TEXT_ALIGN_CENTER)
+                return
+            end
+        end
         Draw.Text(self._text, self._font, x, h / 2, Draw.GroundColor(self, self._color), xAlign, TEXT_ALIGN_CENTER)
     end,
 })

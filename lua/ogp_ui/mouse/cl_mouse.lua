@@ -1,5 +1,5 @@
 -- The mouse cursor. Something that needs the player to be able to move the mouse asks for it; the cursor stays as long
--- as at least one asker is left. Several windows and overlays can ask at the same time without taking it from each other.
+-- as at least one asker is left. Several windows and widgets can ask at the same time without taking it from each other.
 
 OGP.UI.Mouse = OGP.UI.Mouse or {}
 local Mouse = OGP.UI.Mouse

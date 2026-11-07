@@ -41,6 +41,7 @@ local function show(id)
     buildFonts(tokens, globalView.fonts, "")
     local old = globalView.id
     globalView.id, globalView.tokens = id, tokens
+    globalView.sized, globalView.tag = {}, ""
     Theme._id, Theme._tokens = id, tokens
     scopedViews = {} -- the themes of parts of the interface are made again, from the tokens as they are now
     hook.Run("OGPUI.ThemeChanged", id, old)
@@ -90,7 +91,7 @@ function Theme.Enter(id)
         local scoped = scopedViews[id]
         if not scoped then
             if not Themes.Exists(id) then return previous end
-            scoped = { id = id, tokens = Themes.Resolve(id), fonts = {} }
+            scoped = { id = id, tokens = Themes.Resolve(id), fonts = {}, sized = {}, tag = "s" .. id .. "_" }
             buildFonts(scoped.tokens, scoped.fonts, "s" .. id .. "_")
             scopedViews[id] = scoped
         end
@@ -177,6 +178,32 @@ function Theme.FailedPainters()
     end
     table.sort(list)
     return list
+end
+
+-- The font of a font token at another size (for text that fits the room it is given). Sizes go by two so that the fonts made stay few; a
+-- font of the game itself (a token that names one) cannot be resized and comes back as it is.
+local MIN_FONT, MAX_FONT = 6, 200
+function Theme.FontSized(name, size)
+    local spec = view.tokens[name]
+    if type(spec) ~= "table" then return Theme.Font(name) end
+    size = math.max(MIN_FONT, math.min(MAX_FONT, math.floor(size / 2) * 2))
+    local sized = view.sized
+    local byName = sized[name]
+    if not byName then byName = {}; sized[name] = byName end
+    local fontName = byName[size]
+    if not fontName then
+        fontSerial = fontSerial + 1
+        fontName = "OGPUI_" .. (view.tag or "") .. name .. "_" .. size .. "_" .. fontSerial
+        surface.CreateFont(fontName, { font = spec.name, size = size, weight = spec.weight, italic = spec.italic, antialias = spec.antialias })
+        byName[size] = fontName
+    end
+    return fontName
+end
+
+-- The size a font token is declared with (nil for a font of the game).
+function Theme.FontSize(name)
+    local spec = view.tokens[name]
+    return type(spec) == "table" and spec.size or nil
 end
 
 -- The name of the font of a font token, ready for surface.SetFont and draw.SimpleText.

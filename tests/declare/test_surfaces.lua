@@ -116,13 +116,13 @@ return function(T, Mock, root, coreRoot)
 
     -- Hud ---------------------------------------------------------------------------------------------------------------
 
-    T.test("a hud is an overlay the player moves with C, with the declared tree", function()
+    T.test("a hud is an widget the player moves with C, with the declared tree", function()
         local _, client, UI = setup()
         local s = UI.State{ hp = 0.5 }
         local hud = UI.Hud{ id = "demo.hud", title = "Demo", default = { x = 0.02, y = 0.4, w = 0.16, h = 0.2 }, min = { 100, 60 },
             UI.VBox{ UI.Progress{ id = "bar", bind = s.hp } },
         }
-        T.eq(UI.Overlays.Get("demo.hud"), hud)
+        T.eq(UI.Widgets.Get("demo.hud"), hud)
         T.eq(hud:Find("bar"):GetValue(), 0.5)
         s.hp:Set(0.8)
         T.eq(hud:Find("bar"):GetValue(), 0.8)

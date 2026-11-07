@@ -1,5 +1,5 @@
 return function(T, Mock, root, coreRoot)
-    local MODULES = { "debug", "prefs", "theme", "geometry", "layout", "mouse", "components", "context", "windows", "overlays", "declare" }
+    local MODULES = { "debug", "prefs", "theme", "geometry", "layout", "mouse", "components", "context", "windows", "widgets", "declare" }
 
     local function load(realm)
         local world = Mock.NewWorld(coreRoot)
@@ -50,11 +50,11 @@ return function(T, Mock, root, coreRoot)
     T.test("a client loads everything, and the server loads no client file", function()
         local _, server, client = load("client")
         local UI = client.env.OGP.UI
-        for _, name in ipairs({ "Tokens", "Themes", "Theme", "Geometry", "Layouts", "Mouse", "Components", "Windows", "Overlays", "Context", "Prefs", "Draw", "Create" }) do
+        for _, name in ipairs({ "Tokens", "Themes", "Theme", "Geometry", "Layouts", "Mouse", "Components", "Windows", "Widgets", "Context", "Prefs", "Draw", "Create" }) do
             T.truthy(UI[name], "client: OGP.UI." .. name)
         end
         local S = server.env.OGP.UI
         T.truthy(S.Tokens and S.Themes and S.Geometry and S.Layouts)
-        for _, name in ipairs({ "Components", "Windows", "Overlays", "Mouse", "Prefs", "Create" }) do T.eq(S[name], nil, "server: OGP.UI." .. name) end
+        for _, name in ipairs({ "Components", "Windows", "Widgets", "Mouse", "Prefs", "Create" }) do T.eq(S[name], nil, "server: OGP.UI." .. name) end
     end)
 end

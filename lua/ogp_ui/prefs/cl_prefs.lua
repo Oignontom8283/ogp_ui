@@ -1,4 +1,4 @@
--- A small store for what a player chose on their own computer: their theme, where they put a window or an overlay.
+-- A small store for what a player chose on their own computer: their theme, where they put a window or an widget.
 -- One file for the whole of OGP UI: garrysmod/data/ogp_ui/client.json.
 
 OGP.UI.Prefs = OGP.UI.Prefs or {}

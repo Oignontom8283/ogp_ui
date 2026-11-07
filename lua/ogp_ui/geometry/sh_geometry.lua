@@ -1,4 +1,4 @@
--- Rectangles: moving and resizing a window or an overlay within limits, on a screen. Pure calculation, no panels.
+-- Rectangles: moving and resizing a window or an widget within limits, on a screen. Pure calculation, no panels.
 -- A rect is { x, y, w, h } in pixels. `limits` is { minW, minH, maxW, maxH }, all optional.
 
 OGP.UI = OGP.UI or {}

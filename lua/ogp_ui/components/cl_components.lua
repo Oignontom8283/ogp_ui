@@ -49,6 +49,26 @@ function Draw.Text(text, font, x, y, textColor, xAlign, yAlign)
     return draw.SimpleText(text, Theme.Font(font), x, y, color(textColor), xAlign or TEXT_ALIGN_LEFT, yAlign or TEXT_ALIGN_TOP)
 end
 
+-- Text in a font that is already resolved (a name for surface.SetFont, as Theme.FontSized gives).
+function Draw.TextFont(text, fontName, x, y, textColor, xAlign, yAlign)
+    return draw.SimpleText(text, fontName, x, y, color(textColor), xAlign or TEXT_ALIGN_LEFT, yAlign or TEXT_ALIGN_TOP)
+end
+
+-- The largest size (by two) at which a text in a font token fits in w x h, from `lowest` to `highest`.
+function Draw.FitSize(text, font, w, h, lowest, highest)
+    local lo, hi = math.floor(lowest / 2), math.floor(highest / 2)
+    if lo > hi then return lowest end
+    -- binary search: the biggest size that fits (sizes that fit are all below the ones that do not)
+    local best = lo
+    while lo <= hi do
+        local mid = math.floor((lo + hi) / 2)
+        surface.SetFont(Theme.FontSized(font, mid * 2))
+        local tw, th = surface.GetTextSize(text)
+        if tw <= w and th <= h then best, lo = mid, mid + 1 else hi = mid - 1 end
+    end
+    return best * 2
+end
+
 -- The width and height of a text in a font token.
 function Draw.TextSize(text, font)
     surface.SetFont(Theme.Font(font))

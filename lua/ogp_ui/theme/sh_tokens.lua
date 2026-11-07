@@ -125,7 +125,7 @@ Tokens.Define("success", "color", rgb(92, 184, 92), "Good news")
 Tokens.Define("warning", "color", rgb(240, 173, 78), "Cautions")
 Tokens.Define("overlay", "color", rgb(0, 0, 0, 140), "The background of overlays drawn over the game")
 Tokens.Define("shadow", "color", rgb(0, 0, 0, 110), "The shadow under windows")
-Tokens.Define("editFrame", "color", rgb(0, 0, 0, 0), "A thin outline around an overlay while it can be moved (invisible by default)")
+Tokens.Define("editFrame", "color", rgb(0, 0, 0, 0), "A thin outline around a widget while it can be moved (invisible by default)")
 
 -- Sizes, in pixels
 Tokens.Define("radius", "number", 4, "How round the corners are")

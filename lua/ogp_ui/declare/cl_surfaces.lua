@@ -1,7 +1,7 @@
 -- Surfaces: where a declared tree is shown. The tree is the same everywhere; the surface decides what is around it.
 --
 --   ui.Window{ id, title, size, pos, min, max, icon, ... , tree }   a floating window (drag, resize, close button)
---   ui.Hud{ id, title, default, min, max, visible, ... , tree }     a HUD the player moves and resizes with C
+--   ui.Widget{ id, title, default, min, max, visible, ... , tree }  a widget of the HUD: the player moves, resizes and hides it (C)
 --   ui.Screen{ id, input, visible, ... , tree }                     the whole screen, no frame
 --   ui.Area{ id, pos / anchor, size, input, visible, ... , tree }   a part of the screen, no frame
 --   ui.World{ id, entity / at, size, scale, distance, interact, ... , tree }  drawn in the 3D world, on an entity or at a place
@@ -10,7 +10,7 @@
 -- Each returns a handle: :Open() :Close() :Toggle() :IsOpen() :Remove() :Find(id) :GetPanel().
 
 local UI = OGP.UI
-local Mouse, Windows, Overlays = UI.Mouse, UI.Windows, UI.Overlays
+local Mouse, Windows, Widgets = UI.Mouse, UI.Windows, UI.Widgets
 local D = UI._declare
 
 local function need(props, key, who)
@@ -67,24 +67,27 @@ function UI.Window(args)
     return window
 end
 
--- Hud --------------------------------------------------------------------------------------------------------------------------
+-- Widget --------------------------------------------------------------------------------------------------------------------------
 --   title (shown on the frame while editing), default = {x, y, w, h} as fractions of the screen, min = {w, h}, max = {w, h}
 --   visible = function() return true end     when to show it
 
-function UI.Hud(args)
-    local _, children, props = D.collect(args, "Hud", false)
-    local id = need(props, "id", "Hud")
+function UI.Widget(args)
+    local _, children, props = D.collect(args, "Widget", false)
+    local id = need(props, "id", "Widget")
     local ctx = D.newContext()
-    local overlay = Overlays.Register(id, {
+    local widget = Widgets.Register(id, {
         title = props.title, default = props.default, min = props.min, max = props.max, visible = props.visible,
         layout = "fill", layoutOptions = {},
         build = function(panel) D.mountChildren(children, panel, ctx) end,
     })
-    function overlay:Find(name) return ctx.ids[name] end
-    D.giveTheme(overlay:GetPanel(), props.theme)
-    D.giveSounds(overlay:GetPanel(), props)
-    return overlay
+    function widget:Find(name) return ctx.ids[name] end
+    D.giveTheme(widget:GetPanel(), props.theme)
+    D.giveSounds(widget:GetPanel(), props)
+    return widget
 end
+
+-- The first name of widgets in the declarations: ui.Hud{...} still works.
+UI.Hud = UI.Widget
 
 -- Screen and Area ---------------------------------------------------------------------------------------------------------------
 -- A tree on the screen without a frame. By default it only shows (the mouse goes through to the game); input = true gives
