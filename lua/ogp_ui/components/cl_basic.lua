@@ -1,5 +1,6 @@
 -- The simple components: label, button, separator, progress bar.
 
+local buttonState, progressState = {}, {} -- see the painters below
 local UI = OGP.UI
 local Theme, Components, Draw = UI.Theme, UI.Components, UI.Draw
 
@@ -91,7 +92,10 @@ Components.Register("Button", {
     Paint = function(self, w, h)
         local tone = self._enabled and Components.ToneColor(self._style) or nil
         local hovered, down = self:IsOver(), self._pressed
-        local native, nativeText = Theme.Paint("Button", self, w, h, { hovered = hovered, down = down, disabled = not self._enabled, tint = tone })
+        -- one table for every button, refilled each frame: a painter reads it at once and keeps nothing (no garbage per button per frame)
+        local state = buttonState
+        state.hovered, state.down, state.disabled, state.tint = hovered, down, not self._enabled, tone
+        local native, nativeText = Theme.Paint("Button", self, w, h, state)
         local textColor
         if native then
             -- the theme drew the button (tinted with the tone, if it has one); it may also say what color its text has in each state
@@ -150,7 +154,9 @@ Components.Register("Progress", {
 
     Paint = function(self, w, h)
         local fillColor = Draw.Color(self._color)
-        local native, nativeText = Theme.Paint("Progress", self, w, h, { fraction = self._value, tint = self._colorSet and fillColor or nil })
+        local state = progressState
+        state.fraction, state.tint = self._value, self._colorSet and fillColor or nil
+        local native, nativeText = Theme.Paint("Progress", self, w, h, state)
         if not native then
             Draw.Box(0, 0, w, h, "surface", "border")
             local bw = Theme.Number("borderWidth")

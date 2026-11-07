@@ -464,7 +464,17 @@ function UI.World(args)
         end
         if not pos or not ang then return end
         local player = LocalPlayer()
-        if IsValid(player) and player:GetPos():Distance(pos) > self.distance then return end
+        if IsValid(player) then
+            -- cheap early-outs, before any 2D work: too far (squared, no root), seen from behind (a surface has one face), or out of
+            -- the view (behind the player, farther than the size of the surface)
+            local eye = player:EyePos()
+            local offset = pos - eye
+            local limit = self.distance
+            if offset:LengthSqr() > limit * limit then return end
+            if offset:Dot(ang:Up()) > 0 then return end
+            local reach = math.max(self.panel:GetWide(), self.panel:GetTall()) * self.scale
+            if offset:Dot(player:GetAimVector()) < -reach then return end
+        end
         if self.interact then self:_Track(pos, ang) end
         cam.Start3D2D(pos, ang, self.scale)
         self.panel:PaintManual()
