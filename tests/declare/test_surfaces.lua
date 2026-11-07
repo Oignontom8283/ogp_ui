@@ -56,6 +56,18 @@ return function(T, Mock, root, coreRoot)
         T.eq(fixed:GetTheme(), "light")
     end)
 
+    T.test("a declared window is closed by Escape, unless it says close_on_escape = false", function()
+        local _, _, UI, env = setup()
+        local normal = UI.Window{ id = "demo.normal", size = { 300, 200 }, UI.Label{ "a" } }
+        local stays = UI.Window{ id = "demo.stays", size = { 300, 200 }, close_on_escape = false, UI.Label{ "b" } }
+        stays:Open()
+        T.eq(env.hook.Run("OnPauseMenuShow"), nil)
+        stays:Close()
+        normal:Open()
+        T.eq(env.hook.Run("OnPauseMenuShow"), false)
+        T.falsy(normal:IsOpen())
+    end)
+
     T.test("a window needs an id", function()
         local _, _, UI = setup()
         T.raises(function() UI.Window{ title = "x" } end, "give 'id'")

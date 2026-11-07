@@ -25,6 +25,7 @@ end
 --   open = true                  open it now
 --   theme = "terminal"           a theme for this window only (a value of a State can be given: it follows it)
 --   draggable, resizable, closable, keyboard, persist, hold_context, close_with_context, close_on_focus_lost
+--   close_on_escape              Escape closes it instead of opening the game's menu (true; false for a window of the context menu)
 --   on_open(), on_close()
 
 function UI.Window(args)
@@ -39,7 +40,7 @@ function UI.Window(args)
         minSize = props.min, maxSize = props.max,
         draggable = props.draggable, resizable = props.resizable, closable = props.closable, keyboard = props.keyboard,
         persist = props.persist, holdContext = props.hold_context, closeOnFocusLost = props.close_on_focus_lost,
-        closeWithContext = props.close_with_context,
+        closeWithContext = props.close_with_context, closeOnEscape = props.close_on_escape,
         contextOnly = (props.context or icon ~= nil) and true or nil,
         autoOpen = props.auto_open,
     }

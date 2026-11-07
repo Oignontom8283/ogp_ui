@@ -20,6 +20,8 @@
 --   autoOpen                        with contextOnly: false to not open by itself (the code opens it)
 --   closeWithContext                closes when the context menu closes (true with contextOnly)
 --   closeOnFocusLost                closes when a click lands outside the window
+--   closeOnEscape                   closes when the player presses Escape, instead of the game's menu opening (true by default;
+--                                   false for a window of the context menu, which the game's menu handles itself)
 --   holdContext                     with contextOnly: the context menu stays open after C is released, as long as the
 --                                   window has the focus (true by default; false to close with C)
 --   persist                         false to not remember where the player put it
@@ -172,6 +174,24 @@ end
 
 hook.Add("VGUIMousePressed", "OGPUI.Windows", function(panel) Windows.NotifyPress(panel) end)
 
+-- The window Escape closes: the one on top (the one that has the focus is always on top) that is open on screen and asks for it.
+function Windows.EscapeTarget()
+    for i = #list, 1, -1 do
+        local w = list[i]
+        if w._open and w._closeOnEscape and isShown(w) then return w end
+    end
+    return nil
+end
+
+-- Escape closes a window instead of opening the game's menu (returning false keeps that menu closed). One window each time:
+-- with none left, Escape opens the menu as usual.
+hook.Add("OnPauseMenuShow", "OGPUI.Windows", function()
+    local window = Windows.EscapeTarget()
+    if not window then return end
+    window:Close("escape")
+    return false
+end)
+
 hook.Add("OGPUI.ContextChanged", "OGPUI.Windows", function(open)
     for _, window in ipairs(Windows.List()) do
         if open then
@@ -202,6 +222,7 @@ Components.Register("Window", {
         self._draggable, self._resizable, self._closable, self._wantsKeyboard = true, true, true, false
         self._contextOnly, self._autoOpen, self._closeWithContext, self._closeOnFocusLost = false, true, false, false
         self._persist = true
+        self._closeOnEscape = true
         self._holdContext = false
         local sw, sh = screen()
         self._minW, self._minH, self._maxW, self._maxH = 200, 120, math.floor(sw * 0.9), math.floor(sh * 0.9)
@@ -301,10 +322,12 @@ Components.Register("Window", {
             draggable = "_draggable", resizable = "_resizable", closable = "_closable", keyboard = "_wantsKeyboard",
             contextOnly = "_contextOnly", autoOpen = "_autoOpen", closeWithContext = "_closeWithContext",
             closeOnFocusLost = "_closeOnFocusLost", persist = "_persist", holdContext = "_holdContext",
+            closeOnEscape = "_closeOnEscape",
         }) do
             if opts[key] ~= nil then self[field] = opts[key] == true end
         end
         if opts.contextOnly and opts.closeWithContext == nil then self._closeWithContext = true end
+        if opts.contextOnly and opts.closeOnEscape == nil then self._closeOnEscape = false end
         if opts.layout then self._content:SetLayout(opts.layout, opts.layoutOptions) end
         if opts.OnOpen then self.OnOpen = opts.OnOpen end
         if opts.OnClose then self.OnClose = opts.OnClose end
