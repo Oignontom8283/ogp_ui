@@ -26,12 +26,13 @@ return function(T, Mock, root, coreRoot)
 
     T.test("a window id is checked, and the same id again replaces the window", function()
         local _, _, UI = setup()
+        local others = #UI.Windows.List() -- OGP UI has a window of its own
         T.raises(function() UI.Windows.Create("Bad Id") end, "invalid window id")
         local first = UI.Windows.Create("demo.one", {})
         local second = UI.Windows.Create("demo.one", {})
         T.falsy(first:IsValid())
         T.eq(UI.Windows.Get("demo.one"), second)
-        T.eq(#UI.Windows.List(), 1)
+        T.eq(#UI.Windows.List(), others + 1)
     end)
 
     T.test("opening shows it as a popup with the mouse, focused; closing hides it and gives the mouse back", function()

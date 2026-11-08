@@ -19,6 +19,7 @@ local suites = {
     "components/test_widgets",
     "windows/test_windows",
     "widgets/test_widgets",
+    "widgets/test_arrangements",
     "mouse/test_mouse",
     "declare/test_declare",
     "declare/test_surfaces",

@@ -487,11 +487,11 @@ return function(T, Mock, root, coreRoot)
         local a = UI.Widgets.Register("demo.a", { title = "Health bar", default = DEFAULT })
         local b = UI.Widgets.Register("demo.b", { title = "Money", default = DEFAULT })
         client:Frame()
-        local menu = env.menubar.Control.Menus["HUD"]
+        local menu = env.menubar.Control.Menus["Widgets"]
         T.truthy(menu, "the game's bar has a menu HUD")
         local texts = {}
         for _, o in ipairs(menu.options) do texts[#texts + 1] = o.spacer and "-" or o.text end
-        T.eq(table.concat(texts, "|"), "Health bar|Money|-|Snap to guides|Reset the HUD")
+        T.eq(table.concat(texts, "|"), "Health bar|Money|-|Snap to guides|-|Layouts|-|Reset the widgets")
         T.truthy(menu.options[1].checkable and menu.options[1].checked)
         T.truthy(menu.options[4].checked, "snapping is on")
 
@@ -501,14 +501,14 @@ return function(T, Mock, root, coreRoot)
         menu.options[2]:Click()
         T.truthy(b:IsEnabled(), "and shows it again")
 
-        menu = env.menubar.Control.Menus["HUD"]
+        menu = env.menubar.Control.Menus["Widgets"]
         menu.options[4]:Click()
         T.falsy(UI.Widgets.IsSnapping(), "the snapping is turned off from the menu")
         T.falsy(menu.options[4].checked)
 
         a:SetEnabled(false)
         a:SetRect({ x = 5, y = 5, w = 200, h = 100 })
-        menu.options[5]:Click()
+        menu.options[8]:Click()
         T.truthy(a:IsEnabled(), "the reset shows what was hidden")
         T.eq(rect(a), "192,216,192,216", "and puts it back")
     end)
@@ -517,13 +517,13 @@ return function(T, Mock, root, coreRoot)
         local _, client, UI, env = setup()
         local a = UI.Widgets.Register("demo.a", { title = "A", default = DEFAULT })
         client:Frame()
-        local menu = env.menubar.Control.Menus["HUD"]
-        T.eq(#menu.options, 4)
+        local menu = env.menubar.Control.Menus["Widgets"]
+        T.eq(#menu.options, 7)
         UI.Widgets.Register("demo.c", { title = "C", default = DEFAULT })
-        T.eq(#env.menubar.Control.Menus["HUD"].options, 5)
+        T.eq(#env.menubar.Control.Menus["Widgets"].options, 8)
         UI.Widgets.Get("demo.c"):Remove()
         env.hook.Run("PopulateMenuBar", env.menubar.Control)
-        T.eq(#env.menubar.Control.Menus["HUD"].options, 4, "an element that is gone is no longer listed")
+        T.eq(#env.menubar.Control.Menus["Widgets"].options, 7, "an element that is gone is no longer listed")
 
         env.menubar.Control = nil
         T.truthy(pcall(function() UI.Widgets.Register("demo.d", { default = DEFAULT }) end), "no bar: nothing to fill")

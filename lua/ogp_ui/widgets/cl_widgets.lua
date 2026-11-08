@@ -14,7 +14,7 @@
 --
 -- Holding C is a small editor of the HUD, like those of image editors: every element has a frame that moves and resizes it; while it
 -- moves, guide lines show where its left, middle, right, top and bottom meet those of the other elements and of the screen, and it
--- snaps to them (Alt held turns the snapping off). A menu "HUD" in the bar at the top of the context menu lists the elements: each one
+-- snaps to them (Alt held turns the snapping off). A menu "Widgets" in the bar at the top of the context menu lists the elements: each one
 -- can be shown or hidden, the snapping turned off, and the whole HUD put back.
 
 local UI = OGP.UI
@@ -186,10 +186,11 @@ function Widget:Save()
     Prefs.Set("overlays", self.id, Geometry.ToFractions(self:GetRect(), sw, sh))
 end
 
--- Back to its first place, and forgets the player's.
+-- Back to its first place (the one the server's arrangement gives, else the one of the addon), and forgets the player's.
 function Widget:ResetPosition()
     local sw, sh = screen()
-    self:SetRect(Geometry.ToPixels(self.default, sw, sh))
+    local frac = Widgets.Resolve(self.id, self.default, true)
+    self:SetRect(Geometry.ToPixels(frac, sw, sh))
     Prefs.Set("overlays", self.id, nil)
     if self.editor then self.editor:Follow() end
 end
@@ -201,16 +202,17 @@ end
 
 function Widget:IsShown() return self.panel:IsVisible() end
 
--- Is the element part of the player's HUD? The player can hide it from the menu "HUD" of the context menu (kept on their computer).
+-- Is the element part of the player's HUD? The player can hide it from the menu "Widgets" of the context menu (kept on their computer).
 function Widget:IsEnabled() return self.enabled end
 
 local refreshMenu, ensureEditor, shouldShow -- below
 
-function Widget:SetEnabled(on)
+-- `silent`: the choice is not kept as the player's (it comes from an arrangement, not from them).
+function Widget:SetEnabled(on, silent)
     on = on == true
     if on == self.enabled then return end
     self.enabled = on
-    Prefs.Set("overlays_off", self.id, (not on) or nil)
+    if not silent then Prefs.Set("overlays_off", self.id, (not on) or nil) end
     self.panel:SetVisible(shouldShow(self))
     if editing then
         if on then ensureEditor(self)
@@ -265,6 +267,19 @@ function Widgets.List()
     return copy
 end
 
+-- Where a widget is (as fractions of the screen) and whether it is shown, with where that comes from: "live" (what the player did last),
+-- "mod" (what the addon gave). Arrangements (arrangements/) puts the player's default and the server's between. With `ignoreLive`
+-- what the player did is left out: the first place.
+function Widgets.Resolve(id, default, ignoreLive)
+    local frac, source, enabled = default, "mod", true
+    if not ignoreLive then
+        local saved = Prefs.Get("overlays", id)
+        if type(saved) == "table" and saved.x and saved.w then frac, source = saved, "live" end
+        enabled = Prefs.Get("overlays_off", id) ~= true
+    end
+    return frac, enabled, source
+end
+
 -- Creates an widget and shows it. See the top of this file. The same id again replaces it.
 function Widgets.Register(id, opts)
     if type(id) ~= "string" or not string.match(id, ID_PATTERN) then
@@ -286,10 +301,9 @@ function Widgets.Register(id, opts)
     -- that wants a plate behind its widget gives background = "<color token>" (and border = "<color token>").
     if opts.background then widget.panel:SetBackground(opts.background, opts.border) end
 
-    local saved = Prefs.Get("overlays", id)
-    local frac = (type(saved) == "table" and saved.x and saved.w) and saved or widget.default
+    local frac, enabled = Widgets.Resolve(id, widget.default)
     widget:SetRect(Geometry.ToPixels(frac, sw, sh))
-    widget.enabled = Prefs.Get("overlays_off", id) ~= true
+    widget.enabled = enabled
 
     byId[id] = widget
     list[#list + 1] = widget
@@ -364,15 +378,31 @@ function Widgets.SetEditing(on)
     end
 end
 
--- Puts every widget back to its first place, and shows the ones the player hid.
+-- Puts every widget back to its first place, and shows (or hides) it as that place says.
 function Widgets.ResetAll()
     for _, widget in ipairs(list) do
+        local _, enabled = Widgets.Resolve(widget.id, widget.default, true)
         widget:ResetPosition()
-        widget:SetEnabled(true)
+        Prefs.Set("overlays_off", widget.id, nil)
+        widget:SetEnabled(enabled, true)
     end
 end
 
--- Snapping to the guides while an element is moved: on by default; the player turns it off in the menu "HUD".
+-- Places again the widgets the player has not placed themselves (an arrangement of the server arrived, or changed).
+function Widgets.Refresh()
+    local sw, sh = screen()
+    for _, widget in ipairs(list) do
+        local frac, enabled, source = Widgets.Resolve(widget.id, widget.default)
+        if source ~= "live" and source ~= "player" then
+            widget:SetRect(Geometry.ToPixels(frac, sw, sh))
+            widget:SetEnabled(enabled, true)
+            if widget.editor then widget.editor:Follow() end
+        end
+    end
+    refreshMenu()
+end
+
+-- Snapping to the guides while an element is moved: on by default; the player turns it off in the menu "Widgets".
 function Widgets.IsSnapping() return snapping end
 
 function Widgets.SetSnapping(on)
@@ -381,14 +411,32 @@ function Widgets.SetSnapping(on)
     refreshMenu()
 end
 
--- The menu "HUD" in the bar at the top of the context menu (the game's own bar, with its menus "Display"...): the elements with a
--- check mark to show or hide each, the snapping, and a way to put the HUD back. Made again whenever an element comes or goes.
-local MENU = "HUD"
-function refreshMenu()
-    local bar = menubar and menubar.Control
-    if not IsValid(bar) or not bar.AddOrGetMenu then return end
-    local menu = bar:AddOrGetMenu(MENU)
-    if not IsValid(menu) then return end
+-- The menu "Widgets" in the bar at the top of the context menu (the game's own bar, with its menus "Display"...): the elements with a
+-- check mark to show or hide each, the snapping, the layouts (arrangements/) and a way to put the widgets back.
+--
+-- The game's menus are delicate, so the menu is built with care:
+--   * it is built again just before it opens, and only if what it shows changed (never while the player is using it: a menu that is
+--     rebuilt under the mouse loses the option that was clicked and the sub menu that was open);
+--   * a sub menu is made with SetDeleteSelf(false): the game deletes every menu it closes unless told not to, and a deleted sub menu
+--     shows nothing when the mouse comes back to it (Widgets.SubMenu does it).
+local MENU = "Widgets"
+
+-- A sub menu of a menu of the bar that stays alive (see above). Returns the sub menu and its option.
+function Widgets.SubMenu(menu, text)
+    local sub, option = menu:AddSubMenu(text)
+    if sub.SetDeleteSelf then sub:SetDeleteSelf(false) end
+    return sub, option
+end
+
+-- What the menu shows: when this changes, it is built again.
+local function signature()
+    local parts = { snapping and "snap" or "nosnap" }
+    for _, widget in ipairs(list) do parts[#parts + 1] = widget.id .. "=" .. widget.title .. (widget.enabled and "+" or "-") end
+    if Widgets.MenuSignature then parts[#parts + 1] = Widgets.MenuSignature() end
+    return table.concat(parts, "|")
+end
+
+local function build(menu)
     menu:Clear()
     for _, widget in ipairs(list) do
         local option = menu:AddOption(widget.title)
@@ -401,13 +449,49 @@ function refreshMenu()
     snap:SetIsCheckable(true)
     snap:SetChecked(snapping)
     snap.OnChecked = function(_, checked) snapping = checked == true; Prefs.Set("overlays_ui", "snap", snapping) end
-    menu:AddOption("Reset the HUD", function() Widgets.ResetAll() end)
+    -- the layouts the player saved and the one of the server (arrangements/)
+    if Widgets.ExtendMenu then Widgets.ExtendMenu(menu) end
+    menu:AddSpacer()
+    menu:AddOption("Reset the widgets", function() Widgets.ResetAll() end)
+    menu.OGPSignature = signature()
+    UI.Debug.Log("the menu %s was built: %d widgets, %s", MENU, #list, Widgets.ExtendMenu and "with the layouts" or "WITHOUT the layouts (cl_arrangements.lua did not load)")
 end
+
+local function buildIfChanged(menu)
+    if menu.OGPSignature ~= signature() then build(menu) end
+end
+
+function refreshMenu()
+    local bar = menubar and menubar.Control
+    if not IsValid(bar) or not bar.AddOrGetMenu then
+        UI.Debug.Log("the menu %s was not built: the bar of the context menu does not exist yet", MENU)
+        return
+    end
+    local menu = bar:AddOrGetMenu(MENU)
+    if not IsValid(menu) then return end
+    if not menu.OGPOpenHooked then
+        -- built again just before it opens
+        menu.OGPOpenHooked = true
+        local open = menu.Open
+        menu.Open = function(self, ...)
+            buildIfChanged(self)
+            if Widgets.OnMenuOpen then Widgets.OnMenuOpen() end
+            return open(self, ...)
+        end
+    end
+    if not menu:IsVisible() then buildIfChanged(menu) end
+end
+
+function Widgets.RefreshMenu() refreshMenu() end
 
 hook.Add("PopulateMenuBar", "OGPUI.Widgets", function() refreshMenu() end)
 timer.Simple(0, refreshMenu)
 
-hook.Add("OGPUI.ContextChanged", "OGPUI.Widgets", function(open) Widgets.SetEditing(open) end)
+-- The menu is also built again each time the context menu opens: the game can make its bar again (and the menu with it) without telling.
+hook.Add("OGPUI.ContextChanged", "OGPUI.Widgets", function(open)
+    Widgets.SetEditing(open)
+    if open then refreshMenu() end
+end)
 
 -- Showing and hiding ----------------------------------------------------------------------------------------------------------------
 
@@ -426,8 +510,7 @@ end)
 hook.Add("OnScreenSizeChanged", "OGPUI.Widgets", function()
     local sw, sh = screen()
     for _, widget in ipairs(list) do
-        local saved = Prefs.Get("overlays", widget.id)
-        local frac = (type(saved) == "table" and saved.x and saved.w) and saved or widget.default
+        local frac = Widgets.Resolve(widget.id, widget.default)
         widget:SetRect(Geometry.ToPixels(frac, sw, sh))
         if widget.editor then widget.editor:Follow() end
     end
