@@ -119,14 +119,19 @@ Components.Register("WidgetEditor", {
         self:Follow()
     end,
 
-    -- Nothing is drawn by default: the widget stays as it is and only the cursor says it can be moved. A theme can give
-    -- the editFrame token a color to show a thin outline.
+    -- A widget is transparent, so while the HUD is edited a box shows around the one the mouse is over and the one being moved or
+    -- resized: a light outline over a dark one, which reads on any scene, and a faint fill. The theme sets its color with the
+    -- editFrame token (transparent: no box).
     Paint = function(self, w, h)
         if not editing then return end
+        if not (self._drag or self:IsOver()) then return end
         local c = Theme.Color("editFrame")
         if c.a == 0 then return end
-        surface.SetDrawColor(c.r, c.g, c.b, c.a)
+        draw.RoundedBox(0, 1, 1, w - 2, h - 2, Color(c.r, c.g, c.b, math.floor(c.a / 10)))
+        surface.SetDrawColor(0, 0, 0, math.floor(c.a * 0.7))
         surface.DrawOutlinedRect(0, 0, w, h)
+        surface.SetDrawColor(c.r, c.g, c.b, c.a)
+        surface.DrawOutlinedRect(1, 1, w - 2, h - 2)
     end,
 })
 

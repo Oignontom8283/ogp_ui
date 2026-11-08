@@ -233,17 +233,42 @@ return function(T, Mock, root, coreRoot)
         widget.editor:Think()
     end)
 
-    T.test("the frame draws nothing unless the theme asks, and clicking it does not count as a click away from a window", function()
+    T.test("while the HUD is edited a box shows around the widget the mouse is over or that is being moved, the theme can change its color or remove it, and clicking it does not count as a click away from a window", function()
         local _, client, UI, env = setup()
         local widget = UI.Widgets.Register("demo.one", { title = "Status", default = DEFAULT })
         UI.Widgets.SetEditing(true)
-        client:ClearDrawn()
-        widget.editor:Paint(192, 216)
-        T.eq(#client.drawn, 0, "no blue frame, no handles, no title")
+        local function drawn()
+            client:ClearDrawn()
+            widget.editor:Paint(192, 216)
+            local outlines, fill = 0, 0
+            for _, d in ipairs(client.drawn) do
+                if d[1] == "outline" then outlines = outlines + 1 end
+                if d[1] == "box" then fill = fill + 1 end
+            end
+            return outlines, fill, #client.drawn
+        end
+        client:MoveMouse(1, 1)
+        T.eq(select(3, drawn()), 0, "the mouse is elsewhere: no box")
+
+        local r = widget:GetRect()
+        client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
+        local outlines, fill = drawn()
+        T.eq(outlines, 2, "the mouse is over it: a dark outline and a light one, readable on any scene")
+        T.eq(fill, 1, "and a faint fill, so an empty widget can be seen")
+
+        client:MoveMouse(1, 1)
+        widget.editor._drag = { edge = "move" }
+        T.eq(select(3, drawn()) > 0, true, "being moved: the box stays even if the mouse leaves it")
+        widget.editor._drag = nil
+
+        client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
+        UI.Themes.Register("bare", { tokens = { editFrame = env.Color(0, 0, 0, 0) } })
+        UI.Theme.SetActive("bare")
+        T.eq(select(3, drawn()), 0, "a theme can have no box at all")
         UI.Themes.Register("framed", { tokens = { editFrame = env.Color(255, 0, 0) } })
         UI.Theme.SetActive("framed")
-        widget.editor:Paint(192, 216)
-        T.eq(client.drawn[1][1], "outline")
+        T.truthy(select(3, drawn()) > 0, "or another color")
+
         local menu = UI.Windows.Create("demo.menu", { closeOnFocusLost = true })
         menu:Open()
         env.hook.Run("VGUIMousePressed", widget.editor, env.MOUSE_LEFT)
@@ -517,5 +542,29 @@ return function(T, Mock, root, coreRoot)
         client:ClearDrawn()
         plate:GetPanel():Paint(200, 100)
         T.truthy(#client.drawn > 0, "a plate asked for is drawn")
+    end)
+
+    T.test("the widgets can be moved every time the context menu opens, not only the first", function()
+        local _, client, UI, env = setup()
+        local widget = UI.Widgets.Register("demo.one", { default = DEFAULT })
+        client:CreateContextMenu()
+        for round = 1, 3 do
+            client:PressContextKey()
+            T.truthy(widget.editor and widget.editor:IsValid(), "round " .. round .. ": the widget has a frame")
+            T.truthy(widget.editor:IsMouseInputEnabled(), "round " .. round .. ": which takes the mouse")
+            T.eq(widget.editor:GetParent(), env.g_ContextMenu, "round " .. round .. ": inside the context menu")
+            local before = widget:GetRect().x
+            local r = widget:GetRect()
+            client:MouseDown(env.MOUSE_LEFT)
+            client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
+            widget.editor:OnMousePressed(env.MOUSE_LEFT)
+            client:MoveMouse(r.x + r.w / 2 + 30, r.y + r.h / 2)
+            widget.editor:Think()
+            T.truthy(widget:GetRect().x ~= before, "round " .. round .. ": it moves")
+            client:MouseDown(env.MOUSE_LEFT, false)
+            widget.editor:OnMouseReleased(env.MOUSE_LEFT)
+            client:ReleaseContextKey()
+            T.falsy(env.g_ContextMenu:IsVisible(), "round " .. round .. ": closed")
+        end
     end)
 end
