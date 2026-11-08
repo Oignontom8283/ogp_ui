@@ -193,6 +193,54 @@ Layouts.Register("grid", {
     end,
 })
 
+-- flow -------------------------------------------------------------------------------------------------------------
+
+-- Children one after the other from the left, on a new line when the next one does not fit (tags, small icons). Nothing is stretched. A child
+-- wider than the line has the line. `maxWidth` (an option) is the width it would like when it measures itself.
+local function flowRows(items, width, gap, rowGap)
+    local list = visibleItems(items)
+    local rows, row, x = {}, { h = 0, w = 0, entries = {} }, 0
+    for _, entry in ipairs(list) do
+        local w = math.min(entry.item.w, width)
+        if x > 0 and x + w > width then
+            rows[#rows + 1] = row
+            row, x = { h = 0, w = 0, entries = {} }, 0
+        end
+        row.entries[#row.entries + 1] = { index = entry.index, x = x, w = w, h = entry.item.h }
+        row.h = math.max(row.h, entry.item.h)
+        x = x + w + gap
+        row.w = x - gap
+    end
+    if #row.entries > 0 then rows[#rows + 1] = row end
+    return rows
+end
+
+Layouts.Register("flow", {
+    arrange = function(w, _, items, opts)
+        local padding, gap = opts.padding or 0, opts.gap or 0
+        local rowGap = opts.rowGap or gap
+        local rects, y = {}, padding
+        for _, row in ipairs(flowRows(items, math.max(1, w - 2 * padding), gap, rowGap)) do
+            for _, e in ipairs(row.entries) do rects[e.index] = { x = padding + e.x, y = y + math.floor((row.h - e.h) / 2), w = e.w, h = e.h } end
+            y = y + row.h + rowGap
+        end
+        for i = 1, #items do rects[i] = rects[i] or HIDDEN() end
+        return rects
+    end,
+
+    measure = function(items, opts)
+        local padding, gap = opts.padding or 0, opts.gap or 0
+        local rowGap = opts.rowGap or gap
+        local rows = flowRows(items, math.max(1, (opts.maxWidth or 1e9) - 2 * padding), gap, rowGap)
+        local widest, height = 0, 0
+        for _, row in ipairs(rows) do
+            widest = math.max(widest, row.w)
+            height = height + row.h
+        end
+        return widest + 2 * padding, height + rowGap * math.max(#rows - 1, 0) + 2 * padding
+    end,
+})
+
 -- fill -------------------------------------------------------------------------------------------------------------
 
 Layouts.Register("fill", {

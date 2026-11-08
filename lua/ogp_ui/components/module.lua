@@ -9,4 +9,5 @@ return {
     "cl_widgets.lua",
     "cl_model.lua",
     "cl_items.lua",
+    "cl_tooltips.lua",
 }
