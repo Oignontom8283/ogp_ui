@@ -98,7 +98,7 @@ end
 function Arrangements.Load(name)
     local arrangement = mine()[name]
     if not arrangement then return false, "no layout called " .. tostring(name) end
-    apply(arrangement)
+    Widgets.History.Group("Load " .. name, function() apply(arrangement) end)
     currentName = name
     return true
 end

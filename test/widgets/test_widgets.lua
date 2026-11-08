@@ -248,12 +248,12 @@ return function(T, Mock, root, coreRoot)
             return outlines, fill, #client.drawn
         end
         client:MoveMouse(1, 1)
-        T.eq(select(3, drawn()), 0, "the mouse is elsewhere: no box")
+        T.eq(select(3, drawn()), 1, "the mouse is elsewhere: only the very thin line on the four sides")
 
         local r = widget:GetRect()
         client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
         local outlines, fill = drawn()
-        T.eq(outlines, 2, "the mouse is over it: a dark outline and a light one, readable on any scene")
+        T.eq(outlines, 3, "the mouse is over it: the thin line, and a dark outline and a light one, readable on any scene")
         T.eq(fill, 1, "and a faint fill, so an empty widget can be seen")
 
         client:MoveMouse(1, 1)
@@ -262,7 +262,7 @@ return function(T, Mock, root, coreRoot)
         widget.editor._drag = nil
 
         client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
-        UI.Themes.Register("bare", { tokens = { editFrame = env.Color(0, 0, 0, 0) } })
+        UI.Themes.Register("bare", { tokens = { editFrame = env.Color(0, 0, 0, 0), editOutline = env.Color(0, 0, 0, 0) } })
         UI.Theme.SetActive("bare")
         T.eq(select(3, drawn()), 0, "a theme can have no box at all")
         UI.Themes.Register("framed", { tokens = { editFrame = env.Color(255, 0, 0) } })
@@ -491,7 +491,7 @@ return function(T, Mock, root, coreRoot)
         T.truthy(menu, "the game's bar has a menu HUD")
         local texts = {}
         for _, o in ipairs(menu.options) do texts[#texts + 1] = o.spacer and "-" or o.text end
-        T.eq(table.concat(texts, "|"), "Health bar|Money|-|Snap to guides|-|Layouts|-|Reset the widgets")
+        T.eq(table.concat(texts, "|"), "Health bar|Money|-|Snap to guides|-|Undo  (Ctrl+Z)|Redo  (Ctrl+Y)|-|Layouts|-|Reset the widgets")
         T.truthy(menu.options[1].checkable and menu.options[1].checked)
         T.truthy(menu.options[4].checked, "snapping is on")
 
@@ -508,7 +508,7 @@ return function(T, Mock, root, coreRoot)
 
         a:SetEnabled(false)
         a:SetRect({ x = 5, y = 5, w = 200, h = 100 })
-        menu.options[8]:Click()
+        menu.options[11]:Click()
         T.truthy(a:IsEnabled(), "the reset shows what was hidden")
         T.eq(rect(a), "192,216,192,216", "and puts it back")
     end)
@@ -518,12 +518,12 @@ return function(T, Mock, root, coreRoot)
         local a = UI.Widgets.Register("demo.a", { title = "A", default = DEFAULT })
         client:Frame()
         local menu = env.menubar.Control.Menus["Widgets"]
-        T.eq(#menu.options, 7)
+        T.eq(#menu.options, 10)
         UI.Widgets.Register("demo.c", { title = "C", default = DEFAULT })
-        T.eq(#env.menubar.Control.Menus["Widgets"].options, 8)
+        T.eq(#env.menubar.Control.Menus["Widgets"].options, 11)
         UI.Widgets.Get("demo.c"):Remove()
         env.hook.Run("PopulateMenuBar", env.menubar.Control)
-        T.eq(#env.menubar.Control.Menus["Widgets"].options, 7, "an element that is gone is no longer listed")
+        T.eq(#env.menubar.Control.Menus["Widgets"].options, 10, "an element that is gone is no longer listed")
 
         env.menubar.Control = nil
         T.truthy(pcall(function() UI.Widgets.Register("demo.d", { default = DEFAULT }) end), "no bar: nothing to fill")
@@ -566,5 +566,190 @@ return function(T, Mock, root, coreRoot)
             client:ReleaseContextKey()
             T.falsy(env.g_ContextMenu:IsVisible(), "round " .. round .. ": closed")
         end
+    end)
+
+    -- Undo -------------------------------------------------------------------------------------------------------------------------------
+
+    local function twoWidgets(UI)
+        return UI.Widgets.Register("demo.a", { title = "Health", default = DEFAULT }),
+            UI.Widgets.Register("demo.b", { title = "Money", default = { x = 0.5, y = 0.5, w = 0.1, h = 0.1 } })
+    end
+
+    -- Drags a widget by (dx, dy) with its frame, as the player does, and lets go.
+    local function drag(client, env, widget, dx, dy)
+        local r = widget:GetRect()
+        client:MouseDown(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w / 2, r.y + r.h / 2)
+        widget.editor:OnMousePressed(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w / 2 + dx, r.y + r.h / 2 + dy)
+        widget.editor:Think()
+        client:MouseDown(env.MOUSE_LEFT, false)
+        widget.editor:OnMouseReleased(env.MOUSE_LEFT)
+    end
+
+    T.test("a move that was not wanted is taken back, and done again, from the menu", function()
+        local _, client, UI, env = setup()
+        local a = twoWidgets(UI)
+        UI.Widgets.SetEditing(true)
+        local before = rect(a)
+        T.falsy(UI.Widgets.History.CanUndo(), "nothing to take back yet")
+
+        drag(client, env, a, 120, 50)
+        T.truthy(rect(a) ~= before)
+        local moved = rect(a)
+        T.eq(UI.Widgets.History.UndoLabel(), "Move Health")
+
+        client:Frame()
+        local menu = env.menubar.Control.Menus["Widgets"]
+        env.menubar.Control:OpenMenu("Widgets") -- built again as it opens
+        local texts = {}
+        for _, o in ipairs(menu.options) do texts[#texts + 1] = o.spacer and "-" or o.text end
+        T.contains(table.concat(texts, "|"), "Undo: Move Health  (Ctrl+Z)|Redo  (Ctrl+Y)")
+
+        local undo
+        for _, o in ipairs(menu.options) do if o.text and o.text:find("^Undo") then undo = o end end
+        T.eq(undo.enabled, true)
+        undo:Click()
+        T.eq(rect(a), before, "back where it was")
+        T.contains(client.notifications[#client.notifications].text, "Undone: Move Health")
+        T.truthy(UI.Widgets.History.CanRedo())
+
+        T.truthy(UI.Widgets.Redo())
+        T.eq(rect(a), moved, "and done again")
+        T.falsy(UI.Widgets.Redo(), "nothing more to do again")
+    end)
+
+    T.test("a drag that changes nothing leaves nothing to take back, and a resize is its own entry", function()
+        local _, client, UI, env = setup()
+        local a = twoWidgets(UI)
+        UI.Widgets.SetEditing(true)
+        drag(client, env, a, 0, 0)
+        T.falsy(UI.Widgets.History.CanUndo(), "a click without moving")
+
+        local r = a:GetRect()
+        client:MouseDown(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w - 2, r.y + r.h - 2)
+        a.editor:OnMousePressed(env.MOUSE_LEFT)
+        client:MoveMouse(r.x + r.w + 60, r.y + r.h + 40)
+        a.editor:Think()
+        client:MouseDown(env.MOUSE_LEFT, false)
+        a.editor:OnMouseReleased(env.MOUSE_LEFT)
+        T.eq(UI.Widgets.History.UndoLabel(), "Resize Health")
+        T.truthy(UI.Widgets.Undo())
+        T.eq(rect(a), "192,216,192,216")
+    end)
+
+    T.test("hiding a widget, resetting all of them and loading a layout are one step each", function()
+        local _, client, UI, env = setup()
+        local a, b = twoWidgets(UI)
+        a:SetEnabled(false)
+        T.eq(UI.Widgets.History.UndoLabel(), "Hide Health")
+        UI.Widgets.Undo()
+        T.truthy(a:IsEnabled(), "shown again")
+
+        UI.Widgets.SetEditing(true)
+        drag(client, env, a, 100, 0)
+        drag(client, env, b, 0, 100)
+        local movedA, movedB = rect(a), rect(b)
+        UI.Widgets.ResetAll()
+        T.eq(UI.Widgets.History.UndoLabel(), "Reset the widgets")
+        T.eq(rect(a), "192,216,192,216")
+        UI.Widgets.Undo()
+        T.eq(rect(a), movedA, "one undo brings back both")
+        T.eq(rect(b), movedB)
+
+        UI.Arrangements.Save("Mine")
+        UI.Widgets.ResetAll()
+        UI.Arrangements.Load("Mine")
+        T.eq(UI.Widgets.History.UndoLabel(), "Load Mine")
+        UI.Widgets.Undo()
+        T.eq(rect(a), "192,216,192,216", "back to what it was before the load")
+    end)
+
+    T.test("a new change ends what could be done again, and the history is not endless", function()
+        local _, client, UI, env = setup()
+        local a = twoWidgets(UI)
+        UI.Widgets.SetEditing(true)
+        drag(client, env, a, 50, 0)
+        UI.Widgets.Undo()
+        T.truthy(UI.Widgets.History.CanRedo())
+        drag(client, env, a, 0, 60)
+        T.falsy(UI.Widgets.History.CanRedo(), "the other path is forgotten")
+
+        local count = 0
+        for _ = 1, 70 do
+            a:SetEnabled(false)
+            a:SetEnabled(true)
+        end
+        while UI.Widgets.Undo() do count = count + 1 end
+        T.eq(count, 50, "the last 50 changes")
+    end)
+
+    T.test("Ctrl+Z takes the last change back while the context menu is open, Ctrl+Y does it again, once per press", function()
+        local _, client, UI, env = setup()
+        local a = twoWidgets(UI)
+        env.KEY_LCONTROL, env.KEY_RCONTROL, env.KEY_Z, env.KEY_Y, env.KEY_LSHIFT, env.KEY_RSHIFT = 83, 84, 36, 35, 79, 80
+        local keys = {}
+        env.input.IsKeyDown = function(k) return keys[k] == true end
+        UI.Widgets.SetEditing(true)
+        drag(client, env, a, 80, 0)
+        local moved = rect(a)
+
+        keys[83], keys[36] = true, true
+        env.hook.Run("Think")
+        T.eq(rect(a), "192,216,192,216", "Ctrl+Z took it back")
+        env.hook.Run("Think")
+        env.hook.Run("Think")
+        T.eq(UI.Widgets.History.CanUndo(), false, "held down: it did not go further back")
+        keys[36] = false
+        env.hook.Run("Think")
+
+        keys[35] = true
+        env.hook.Run("Think")
+        T.eq(rect(a), moved, "Ctrl+Y did it again")
+        keys[35] = false
+        env.hook.Run("Think")
+
+        keys[36], keys[79] = true, true
+        env.hook.Run("Think")
+        T.eq(UI.Widgets.History.CanUndo(), true, "Ctrl+Shift+Z is redo as well: nothing more to do again, the move stays")
+        keys[36], keys[79] = false, false
+        env.hook.Run("Think")
+
+        keys[83] = false
+        keys[36] = true
+        env.hook.Run("Think")
+        T.eq(rect(a), moved, "Z alone does nothing")
+
+        UI.Widgets.SetEditing(false)
+        keys[83] = true
+        keys[36] = false
+        env.hook.Run("Think")
+        keys[36] = true
+        env.hook.Run("Think")
+        T.eq(rect(a), moved, "and nothing happens when the context menu is closed")
+    end)
+
+    T.test("every widget has a very thin line on its four sides while the HUD is edited, and a theme can take it away", function()
+        local _, client, UI, env = setup()
+        local a, b = twoWidgets(UI)
+        UI.Widgets.SetEditing(true)
+        client:MoveMouse(1, 1)
+        for _, w in ipairs({ a, b }) do
+            client:ClearDrawn()
+            w.editor:Paint(w.editor:GetWide(), w.editor:GetTall())
+            local outlines = 0
+            for _, d in ipairs(client.drawn) do if d[1] == "outline" then outlines = outlines + 1 end end
+            T.eq(outlines, 1, "the line is there on " .. w.id)
+        end
+        UI.Widgets.SetEditing(false)
+        client:ClearDrawn()
+        a.editor = nil
+        UI.Widgets.SetEditing(true)
+        UI.Themes.Register("bare", { tokens = { editOutline = env.Color(0, 0, 0, 0) } })
+        UI.Theme.SetActive("bare")
+        client:ClearDrawn()
+        a.editor:Paint(a.editor:GetWide(), a.editor:GetTall())
+        T.eq(#client.drawn, 0, "no line, no box")
     end)
 end

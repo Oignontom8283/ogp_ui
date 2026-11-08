@@ -125,6 +125,7 @@ Tokens.Define("success", "color", rgb(92, 184, 92), "Good news")
 Tokens.Define("warning", "color", rgb(240, 173, 78), "Cautions")
 Tokens.Define("overlay", "color", rgb(0, 0, 0, 140), "The background of overlays drawn over the game")
 Tokens.Define("shadow", "color", rgb(0, 0, 0, 110), "The shadow under windows")
+Tokens.Define("editOutline", "color", rgb(255, 0, 130, 150), "The very thin line around every widget while the HUD is edited (transparent: none)")
 Tokens.Define("editFrame", "color", rgb(255, 255, 255, 210), "The box around a widget while the HUD is edited (transparent: no box)")
 
 -- Sizes, in pixels

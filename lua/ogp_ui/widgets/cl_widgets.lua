@@ -42,6 +42,114 @@ local CURSORS = { n = "sizens", s = "sizens", e = "sizewe", w = "sizewe", ne = "
 
 local function screen() return ScrW(), ScrH() end
 
+-- Undo ---------------------------------------------------------------------------------------------------------------------------------
+-- Every change the player makes to the widgets (a move, a resize, hiding or showing one, loading a layout, resetting) can be taken back,
+-- from the menu "Widgets" or with Ctrl+Z while the context menu is open (Ctrl+Y or Ctrl+Shift+Z does it again). A history entry is the
+-- place and the visibility of every widget as they were before the change. A drag is one change, however long it lasts.
+
+Widgets.History = Widgets.History or {}
+local History = Widgets.History
+local HISTORY_MAX = 50
+local undoStack, redoStack = {}, {}
+local pending        -- the entry of a drag that is going on
+local suppressed = 0 -- while > 0 the changes are part of a bigger one that was already recorded
+
+local function snapshot()
+    local sw, sh = screen()
+    local state = {}
+    for _, widget in ipairs(list) do
+        state[widget.id] = { frac = Geometry.ToFractions(widget:GetRect(), sw, sh), enabled = widget.enabled }
+    end
+    return state
+end
+
+local function sameState(a, b)
+    for id, s in pairs(a) do
+        local o = b[id]
+        if not o or o.enabled ~= s.enabled then return false end
+        for _, key in ipairs({ "x", "y", "w", "h" }) do
+            if math.abs(o.frac[key] - s.frac[key]) > 1e-6 then return false end
+        end
+    end
+    for id in pairs(b) do
+        if not a[id] then return false end
+    end
+    return true
+end
+
+local function restore(state)
+    local sw, sh = screen()
+    suppressed = suppressed + 1
+    for _, widget in ipairs(list) do
+        local s = state[widget.id]
+        if s then
+            widget:SetRect(Geometry.ToPixels(s.frac, sw, sh))
+            widget:Save()
+            widget:SetEnabled(s.enabled)
+            if widget.editor then widget.editor:Follow() end
+        end
+    end
+    suppressed = suppressed - 1
+end
+
+local function record(entry)
+    undoStack[#undoStack + 1] = entry
+    if #undoStack > HISTORY_MAX then table.remove(undoStack, 1) end
+    redoStack = {}
+end
+
+-- Records the state as it is now, before a change that is about to be made.
+function History.Push(label)
+    if suppressed > 0 then return end
+    record({ label = label, state = snapshot() })
+end
+
+-- Runs fn as one change: one entry in the history, however many widgets it touches.
+function History.Group(label, fn)
+    History.Push(label)
+    suppressed = suppressed + 1
+    local ok, err = pcall(fn)
+    suppressed = suppressed - 1
+    if not ok then error(err, 0) end
+end
+
+-- A change that lasts (a drag): Begin when it starts, Commit when it ends; nothing is recorded if nothing changed.
+function History.Begin(label)
+    pending = { label = label, state = snapshot() }
+end
+
+function History.Commit()
+    local entry = pending
+    pending = nil
+    if entry and not sameState(entry.state, snapshot()) then record(entry) end
+end
+
+function History.CanUndo() return #undoStack > 0 end
+function History.CanRedo() return #redoStack > 0 end
+function History.UndoLabel() return undoStack[#undoStack] and undoStack[#undoStack].label end
+function History.RedoLabel() return redoStack[#redoStack] and redoStack[#redoStack].label end
+
+-- What the menu shows of it: when this changes the menu is built again.
+function History.Signature()
+    return #undoStack .. ":" .. tostring(History.UndoLabel()) .. "/" .. #redoStack .. ":" .. tostring(History.RedoLabel())
+end
+
+function Widgets.Undo()
+    local entry = table.remove(undoStack)
+    if not entry then return false end
+    redoStack[#redoStack + 1] = { label = entry.label, state = snapshot() }
+    restore(entry.state)
+    return true, entry.label
+end
+
+function Widgets.Redo()
+    local entry = table.remove(redoStack)
+    if not entry then return false end
+    undoStack[#undoStack + 1] = { label = entry.label, state = snapshot() }
+    restore(entry.state)
+    return true, entry.label
+end
+
 -- The edit frame ---------------------------------------------------------------------------------------------------------------
 
 Components.Register("WidgetEditor", {
@@ -64,6 +172,7 @@ Components.Register("WidgetEditor", {
         local x, y = self:LocalCursorPos()
         local edge = Geometry.EdgeAt(self:GetWide(), self:GetTall(), x, y, Theme.Number("handleSize")) or "move"
         self._drag = { edge = edge, mx = gui.MouseX(), my = gui.MouseY(), rect = self._widget:GetRect() }
+        History.Begin((edge == "move" and "Move " or "Resize ") .. self._widget.title)
         self:MouseCapture(true)
     end,
 
@@ -73,6 +182,7 @@ Components.Register("WidgetEditor", {
         guides, dragged = nil, nil
         self:MouseCapture(false)
         self._widget:Save()
+        History.Commit()
     end,
 
     OnCursorMoved = function(self, x, y)
@@ -124,6 +234,12 @@ Components.Register("WidgetEditor", {
     -- editFrame token (transparent: no box).
     Paint = function(self, w, h)
         if not editing then return end
+        -- a very thin line on the four sides of every widget while the HUD is edited, so that a widget with nothing to show can be found
+        local o = Theme.Color("editOutline")
+        if o.a > 0 then
+            surface.SetDrawColor(o.r, o.g, o.b, o.a)
+            surface.DrawOutlinedRect(0, 0, w, h)
+        end
         if not (self._drag or self:IsOver()) then return end
         local c = Theme.Color("editFrame")
         if c.a == 0 then return end
@@ -211,6 +327,7 @@ local refreshMenu, ensureEditor, shouldShow -- below
 function Widget:SetEnabled(on, silent)
     on = on == true
     if on == self.enabled then return end
+    if not silent then History.Push((on and "Show " or "Hide ") .. self.title) end
     self.enabled = on
     if not silent then Prefs.Set("overlays_off", self.id, (not on) or nil) end
     self.panel:SetVisible(shouldShow(self))
@@ -342,6 +459,7 @@ local guideLayer
 
 function Widgets.SetEditing(on)
     on = on == true
+    if not on then pending = nil end
     if on == editing and on == false then return end
     local changed = on ~= editing
     editing = on
@@ -380,12 +498,14 @@ end
 
 -- Puts every widget back to its first place, and shows (or hides) it as that place says.
 function Widgets.ResetAll()
-    for _, widget in ipairs(list) do
-        local _, enabled = Widgets.Resolve(widget.id, widget.default, true)
-        widget:ResetPosition()
-        Prefs.Set("overlays_off", widget.id, nil)
-        widget:SetEnabled(enabled, true)
-    end
+    History.Group("Reset the widgets", function()
+        for _, widget in ipairs(list) do
+            local _, enabled = Widgets.Resolve(widget.id, widget.default, true)
+            widget:ResetPosition()
+            Prefs.Set("overlays_off", widget.id, nil)
+            widget:SetEnabled(enabled, true)
+        end
+    end)
 end
 
 -- Places again the widgets the player has not placed themselves (an arrangement of the server arrived, or changed).
@@ -430,10 +550,25 @@ end
 
 -- What the menu shows: when this changes, it is built again.
 local function signature()
-    local parts = { snapping and "snap" or "nosnap" }
+    local parts = { snapping and "snap" or "nosnap", History.Signature() }
     for _, widget in ipairs(list) do parts[#parts + 1] = widget.id .. "=" .. widget.title .. (widget.enabled and "+" or "-") end
     if Widgets.MenuSignature then parts[#parts + 1] = Widgets.MenuSignature() end
     return table.concat(parts, "|")
+end
+
+-- Undo and redo, with a small message that says what was taken back (or done again).
+local function announce(verb, label)
+    notification.AddLegacy(verb .. ": " .. label, NOTIFY_UNDO, 2)
+end
+
+local function undoOne()
+    local ok, label = Widgets.Undo()
+    if ok then announce("Undone", label) end
+end
+
+local function redoOne()
+    local ok, label = Widgets.Redo()
+    if ok then announce("Done again", label) end
 end
 
 local function build(menu)
@@ -449,6 +584,11 @@ local function build(menu)
     snap:SetIsCheckable(true)
     snap:SetChecked(snapping)
     snap.OnChecked = function(_, checked) snapping = checked == true; Prefs.Set("overlays_ui", "snap", snapping) end
+    menu:AddSpacer()
+    local undo = menu:AddOption(History.CanUndo() and ("Undo: " .. History.UndoLabel() .. "  (Ctrl+Z)") or "Undo  (Ctrl+Z)", undoOne)
+    undo:SetEnabled(History.CanUndo())
+    local redo = menu:AddOption(History.CanRedo() and ("Redo: " .. History.RedoLabel() .. "  (Ctrl+Y)") or "Redo  (Ctrl+Y)", redoOne)
+    redo:SetEnabled(History.CanRedo())
     -- the layouts the player saved and the one of the server (arrangements/)
     if Widgets.ExtendMenu then Widgets.ExtendMenu(menu) end
     menu:AddSpacer()
@@ -483,6 +623,28 @@ function refreshMenu()
 end
 
 function Widgets.RefreshMenu() refreshMenu() end
+
+-- Ctrl+Z takes the last change back while the context menu is open; Ctrl+Y or Ctrl+Shift+Z does it again. The keys are read as they are
+-- pressed (once for each press), unless a text field has the keyboard.
+local keysWere = {}
+hook.Add("Think", "OGPUI.Widgets.Keys", function()
+    if not editing then
+        keysWere.z, keysWere.y = false, false
+        return
+    end
+    local function down(key) return key ~= nil and input.IsKeyDown(key) == true end
+    local focus = vgui.GetKeyboardFocus and vgui.GetKeyboardFocus()
+    local typing = focus ~= nil and IsValid(focus) and focus.GetClassName ~= nil and focus:GetClassName() == "TextEntry"
+    local ctrl = not typing and (down(KEY_LCONTROL) or down(KEY_RCONTROL))
+    local z, y = ctrl and down(KEY_Z), ctrl and down(KEY_Y)
+    local shift = down(KEY_LSHIFT) or down(KEY_RSHIFT)
+    if z and not keysWere.z then
+        if shift then redoOne() else undoOne() end
+    elseif y and not keysWere.y then
+        redoOne()
+    end
+    keysWere.z, keysWere.y = z, y
+end)
 
 hook.Add("PopulateMenuBar", "OGPUI.Widgets", function() refreshMenu() end)
 timer.Simple(0, refreshMenu)
