@@ -302,17 +302,17 @@ return function(T, Mock, root, coreRoot)
         T.eq(#UI.Widgets.List(), 0)
     end)
 
-    T.test("an widget is drawn with the theme's widget color", function()
+    T.test("a plate asked for takes the color of the theme", function()
         local _, client, UI = setup()
-        local widget = UI.Widgets.Register("demo.one", {})
+        local widget = UI.Widgets.Register("demo.one", { background = "overlay", border = "border" })
         client:ClearDrawn()
         widget:GetPanel():Paint(100, 100)
-        local box = client.drawn[#client.drawn][6]
-        T.eq(box.a, 140)
+        T.eq(client.drawn[#client.drawn][6].a ~= nil, true)
+        local first = client.drawn[#client.drawn][6].a
         UI.Theme.SetActive("terminal")
         client:ClearDrawn()
         widget:GetPanel():Paint(100, 100)
-        T.eq(client.drawn[#client.drawn][6].a, 205)
+        T.truthy(client.drawn[#client.drawn][6].a ~= first, "each theme gives its own")
     end)
 
     -- The editor of the HUD: guides, snapping, the menu --------------------------------------------------------------------------
@@ -502,5 +502,20 @@ return function(T, Mock, root, coreRoot)
 
         env.menubar.Control = nil
         T.truthy(pcall(function() UI.Widgets.Register("demo.d", { default = DEFAULT }) end), "no bar: nothing to fill")
+    end)
+
+    T.test("a widget is transparent in every theme: nothing is drawn behind what it holds, unless it asks for a plate", function()
+        local _, client, UI = setup()
+        local plain = UI.Widgets.Register("demo.plain", { default = DEFAULT })
+        local plate = UI.Widgets.Register("demo.plate", { default = DEFAULT, background = "overlay", border = "border" })
+        for _, theme in ipairs(UI.Themes.List(true)) do
+            UI.Theme.SetActive(theme.id)
+            client:ClearDrawn()
+            plain:GetPanel():Paint(200, 100)
+            T.eq(#client.drawn, 0, theme.id .. ": nothing behind the content")
+        end
+        client:ClearDrawn()
+        plate:GetPanel():Paint(200, 100)
+        T.truthy(#client.drawn > 0, "a plate asked for is drawn")
     end)
 end

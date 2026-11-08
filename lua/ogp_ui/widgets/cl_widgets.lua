@@ -277,7 +277,9 @@ function Widgets.Register(id, opts)
 
     widget.panel = UI.Create("Panel", GetHUDPanel())
     widget.panel:SetLayout(opts.layout or "stack", opts.layoutOptions or { gap = "gap", padding = "padding" })
-    widget.panel:SetBackground("overlay", "border")
+    -- A widget is transparent: nothing is drawn behind what it holds, in any theme (so a theme has nothing to apply to it). An addon
+    -- that wants a plate behind its widget gives background = "<color token>" (and border = "<color token>").
+    if opts.background then widget.panel:SetBackground(opts.background, opts.border) end
 
     local saved = Prefs.Get("overlays", id)
     local frac = (type(saved) == "table" and saved.x and saved.w) and saved or widget.default

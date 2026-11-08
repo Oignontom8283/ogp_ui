@@ -76,7 +76,7 @@ function UI.Widget(args)
     local id = need(props, "id", "Widget")
     local ctx = D.newContext()
     local widget = Widgets.Register(id, {
-        title = props.title, default = props.default, min = props.min, max = props.max, visible = props.visible,
+        title = props.title, default = props.default, min = props.min, max = props.max, visible = props.visible, background = props.background, border = props.border,
         layout = "fill", layoutOptions = {},
         build = function(panel) D.mountChildren(children, panel, ctx) end,
     })
