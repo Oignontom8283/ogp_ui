@@ -176,7 +176,13 @@ return function(T, Mock, root, coreRoot)
         tick(world, client)
         local tip = UI.Tooltips.Panel()
         local found = false
-        for _, child in ipairs(tip:GetChildren()) do if child.ComponentName == "Progress" then found = true end end
+        local function look(p)
+            for _, child in ipairs(p:GetChildren()) do
+                if child.ComponentName == "Progress" then found = true end
+                look(child)
+            end
+        end
+        look(tip)
         T.truthy(found, "a Progress inside")
         T.truthy(tip:IsVisible())
         panel:Remove()
@@ -188,5 +194,46 @@ return function(T, Mock, root, coreRoot)
         tick(world, client)
         T.truthy(UI.Tooltips.IsShown(), "still shown")
         T.contains(client:Text(), "boom")
+    end)
+    T.test("a tooltip is a card: a head with the model and the name, a body with the figures, and a foot with the keys; it sits beside what it tells about", function()
+        local world, client, UI = setup()
+        local owner = {}
+        UI.Tooltips.Show(owner, {
+            key = "card", model = "models/props_c17/oildrum001.mdl", title = "Barrel", subtitle = "Props", accent = "danger",
+            description = "Heavy.", stats = { { "Quantity", "5" }, { "Hunger", "+20", "success" } }, tags = { "Heavy" },
+            hints = { "Double click: equip", "Right click: actions" },
+            anchor = { x = 100, y = 200, w = 80, h = 80 },
+        })
+        tick(world, client)
+        local tip = UI.Tooltips.Panel()
+        T.truthy(tip:IsVisible())
+        local kinds = {}
+        local function walk(p)
+            for _, child in ipairs(p:GetChildren()) do
+                local name = child.ComponentName or "?"
+                kinds[name] = (kinds[name] or 0) + 1
+                walk(child)
+            end
+        end
+        walk(tip)
+        T.eq(kinds.Stat, 2, "two lines of figures")
+        T.eq(kinds.Tag, 1)
+        T.eq(kinds.Model, 1)
+        local x, y = tip:GetPos()
+        T.eq(x, 100 + 80 + math.floor(8 * math.max(0.75, math.min(3, client.env.ScrH() / 1080))), "to the right of the thing")
+        T.eq(y, 200, "level with its top")
+
+        -- no room on the right: on its left
+        UI.Tooltips.Show(owner, { key = "card2", title = "Edge", anchor = { x = client.env.ScrW() - 90, y = 10, w = 80, h = 80 } })
+        tick(world, client)
+        local lx = tip:GetPos()
+        T.truthy(lx + tip:GetWide() <= client.env.ScrW() - 90, "on its left, still on the screen")
+
+        client:ClearDrawn()
+        tip:Paint(tip:GetSize())
+        T.raises(function() UI.Create("Stat", nil, { Style = "pink" }) end, "unknown style")
+        local stat = UI.Create("Stat", nil, { Label = string.rep("W", 80), Value = "+20" })
+        stat:SetSize(120, 20)
+        stat:Paint(120, 20)
     end)
 end
