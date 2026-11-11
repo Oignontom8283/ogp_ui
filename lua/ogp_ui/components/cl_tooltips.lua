@@ -144,7 +144,7 @@ Components.Register("Tag", {
     -- Square, filled with a faint tint of its role, the word in the role's color: a label on a crate, not a button.
     Paint = function(self, w, h)
         local role = STYLE_ROLE[self._style]
-        local color = Draw.GroundColor(self, role)
+        local color = Draw.Color(Draw.GroundColor(self, role))
         local tint = Color(color.r, color.g, color.b, 38)
         Draw.Box(0, 0, w, h, tint, nil, 2)
         surface.SetDrawColor(color.r, color.g, color.b, 200)
@@ -177,7 +177,7 @@ Components.Register("Stat", {
     end,
 
     Paint = function(self, w, h)
-        local line = Draw.GroundColor(self, "textMuted")
+        local line = Draw.Color(Draw.GroundColor(self, "textMuted"))
         surface.SetDrawColor(line.r, line.g, line.b, 40)
         surface.DrawRect(0, h - 1, w, 1)
         local valueRole = self._style == "default" and "text" or STYLE_ROLE[self._style]
@@ -216,7 +216,7 @@ Components.Register("Tooltip", {
     Paint = function(self, w, h)
         Draw.Box(0, 0, w, h, "surface", "border", 2)
         local role = STYLE_ROLE[self._accent or "accent"] or "accent"
-        local c = Draw.GroundColor(self, role == "textMuted" and "accent" or role)
+        local c = Draw.Color(Draw.GroundColor(self, role == "textMuted" and "accent" or role))
         surface.SetDrawColor(c.r, c.g, c.b, 255)
         surface.DrawRect(1, 1, math.max(0, w - 2), 3)
     end,
