@@ -28,6 +28,8 @@
 --   contextIcon                     { title, icon }: adds an icon to the context menu (C) that opens and closes the window,
 --                                   like the icons other addons add there (use autoOpen = false so it waits for the click)
 --   layout, layoutOptions           how the content is laid out (a vertical stack by default)
+--   padding                         the room between the content and the edges of the window (the theme's padding by default; 0: the
+--                                   content has the whole window under the title bar)
 --   build(content, window)          creates the content, once
 --   PaintTitle(window, w, h, color) draws what is in the title bar instead of the title text (tabs, for instance); w x h is the bar
 --   OnTitlePress(window, x, y, code) a press in the title bar: return true if it was dealt with (a tab), else the bar is dragged
@@ -333,6 +335,7 @@ Components.Register("Window", {
         end
         if opts.contextOnly and opts.closeWithContext == nil then self._closeWithContext = true end
         if opts.contextOnly and opts.closeOnEscape == nil then self._closeOnEscape = false end
+        if opts.padding ~= nil then self._padding = math.max(0, tonumber(opts.padding) or 0) end
         if opts.layout then self._content:SetLayout(opts.layout, opts.layoutOptions) end
         if opts.PaintTitle then self._paintTitle = opts.PaintTitle end
         if opts.OnTitlePress then self._onTitlePress = opts.OnTitlePress end
@@ -469,7 +472,7 @@ Components.Register("Window", {
     end,
 
     PerformLayout = function(self, w, h)
-        local pad, title = Theme.Number("padding"), Theme.Number("titleHeight")
+        local pad, title = self._padding or Theme.Number("padding"), Theme.Number("titleHeight")
         self._content:SetPos(pad, title + pad)
         local cw, ch = self._content:GetSize()
         local wantW, wantH = math.max(0, w - 2 * pad), math.max(0, h - title - 2 * pad)
