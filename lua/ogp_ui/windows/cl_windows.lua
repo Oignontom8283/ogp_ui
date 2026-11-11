@@ -29,6 +29,9 @@
 --                                   like the icons other addons add there (use autoOpen = false so it waits for the click)
 --   layout, layoutOptions           how the content is laid out (a vertical stack by default)
 --   build(content, window)          creates the content, once
+--   PaintTitle(window, w, h, color) draws what is in the title bar instead of the title text (tabs, for instance); w x h is the bar
+--   OnTitlePress(window, x, y, code) a press in the title bar: return true if it was dealt with (a tab), else the bar is dragged
+--   TitleCursor(window, x, y)       the cursor over a point of the title bar ("hand" over a tab); the four arrows when it returns nil
 --   OnOpen(window), OnClose(window) callbacks
 
 local UI = OGP.UI
@@ -331,6 +334,9 @@ Components.Register("Window", {
         if opts.contextOnly and opts.closeWithContext == nil then self._closeWithContext = true end
         if opts.contextOnly and opts.closeOnEscape == nil then self._closeOnEscape = false end
         if opts.layout then self._content:SetLayout(opts.layout, opts.layoutOptions) end
+        if opts.PaintTitle then self._paintTitle = opts.PaintTitle end
+        if opts.OnTitlePress then self._onTitlePress = opts.OnTitlePress end
+        if opts.TitleCursor then self._titleCursor = opts.TitleCursor end
         if opts.OnOpen then self.OnOpen = opts.OnOpen end
         if opts.OnClose then self.OnClose = opts.OnClose end
     end,
@@ -397,6 +403,8 @@ Components.Register("Window", {
         local edge = self._resizable and Geometry.EdgeAt(w, h, x, y, Theme.Number("handleSize")) or nil
         if edge then
             self:BeginDrag(edge)
+        elseif y < Theme.Number("titleHeight") and self._onTitlePress and self._onTitlePress(self, x, y, code) then
+            return -- a tab or another control of the bar took the press
         elseif self._draggable and y < Theme.Number("titleHeight") then
             self:BeginDrag("move")
         end
@@ -423,6 +431,10 @@ Components.Register("Window", {
         end
         local edge = self._resizable and Geometry.EdgeAt(self:GetWide(), self:GetTall(), x, y, Theme.Number("handleSize")) or nil
         if edge then return CURSORS[edge] end
+        if y < Theme.Number("titleHeight") and self._titleCursor then
+            local cursor = self._titleCursor(self, x, y)
+            if cursor then return cursor end
+        end
         if self._draggable and y < Theme.Number("titleHeight") then return "sizeall" end
         return "arrow"
     end,
@@ -474,7 +486,12 @@ Components.Register("Window", {
             Draw.Box(0, 0, w, h, "background", "border")
             Draw.Box(0, 0, w, title, "surfaceAlt", "border", radius)
         end
-        Draw.Text(self._title, "fontTitle", Theme.Number("titleInset"), title / 2, titleColor or (hasFocus and "text" or "textMuted"), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        if self._paintTitle then
+            local ok, err = pcall(self._paintTitle, self, w, title, titleColor)
+            if not ok then ErrorNoHalt("[OGP UI] the title bar of '" .. tostring(self._id) .. "' failed: " .. tostring(err) .. "\n") end
+        else
+            Draw.Text(self._title, "fontTitle", Theme.Number("titleInset"), title / 2, titleColor or (hasFocus and "text" or "textMuted"), TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+        end
 
         if self._closable then
             local cx, cy, cw, ch = self:_CloseRect()

@@ -888,4 +888,35 @@ return function(T, Mock, root, coreRoot)
         T.eq(env.hook.Run("OnPauseMenuShow"), nil)
         T.truthy(window:IsOpen())
     end)
+    T.test("a window can draw its own title bar (tabs) and take presses in it; what it does not take drags the window", function()
+        local _, client, UI, env = setup()
+        local painted, pressed = 0, {}
+        local window = UI.Windows.Create("demo.tabs", {
+            title = "Tabs", width = 400, height = 300,
+            PaintTitle = function(w, width, height) painted = painted + 1; T.truthy(width == 400 and height > 0) end,
+            OnTitlePress = function(w, x, y, code) pressed[#pressed + 1] = x; return x < 100 end,
+            TitleCursor = function(w, x) if x < 100 then return "hand" end end,
+        })
+        window:Open()
+        client:ClearDrawn()
+        window:Paint(window:GetSize())
+        T.eq(painted, 1, "the bar is drawn by the window's own function")
+        local wx, wy = window:GetPos()
+        client:MoveMouse(wx + 50, wy + 8)
+        T.eq(window:_CursorAt(50, 8), "hand", "a hand over a tab")
+        T.eq(window:_CursorAt(250, 8), "sizeall", "the four arrows over the empty part of the bar")
+        window:OnMousePressed(env.MOUSE_LEFT)
+        T.eq(#pressed, 1)
+        T.falsy(window._drag, "the press on a tab does not start a drag")
+        client:MoveMouse(wx + 250, wy + 8)
+        window:OnMousePressed(env.MOUSE_LEFT)
+        T.truthy(window._drag, "a press on the empty part of the bar drags the window")
+        window:OnMouseReleased(env.MOUSE_LEFT)
+
+        -- a title bar that fails is reported, and the window still draws
+        local broken = UI.Windows.Create("demo.broken", { title = "x", width = 300, height = 200, PaintTitle = function() error("kaboom") end })
+        broken:Open()
+        broken:Paint(broken:GetSize())
+        T.contains(client:Text(), "kaboom")
+    end)
 end
