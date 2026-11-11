@@ -34,6 +34,9 @@
 --   PaintTitle(window, w, h, color) draws what is in the title bar instead of the title text (tabs, for instance); w x h is the bar
 --   OnTitlePress(window, x, y, code) a press in the title bar: return true if it was dealt with (a tab), else the bar is dragged
 --   TitleCursor(window, x, y)       the cursor over a point of the title bar ("hand" over a tab); the four arrows when it returns nil
+--   PaintFrame(window, w, h)        draws the frame of the window (its background and edge) instead of the theme: a window with a look of
+--                                   its own (an inventory) keeps it whatever the theme
+--   PaintClose(window, x, y, w, h, hovered, down)  draws the close button (in the rectangle given) instead of the theme
 --   OnOpen(window), OnClose(window) callbacks
 
 local UI = OGP.UI
@@ -340,6 +343,8 @@ Components.Register("Window", {
         if opts.PaintTitle then self._paintTitle = opts.PaintTitle end
         if opts.OnTitlePress then self._onTitlePress = opts.OnTitlePress end
         if opts.TitleCursor then self._titleCursor = opts.TitleCursor end
+        if opts.PaintFrame then self._paintFrame = opts.PaintFrame end
+        if opts.PaintClose then self._paintClose = opts.PaintClose end
         if opts.OnOpen then self.OnOpen = opts.OnOpen end
         if opts.OnClose then self.OnClose = opts.OnClose end
     end,
@@ -483,7 +488,14 @@ Components.Register("Window", {
         local title = Theme.Number("titleHeight")
         local radius = Theme.Number("radius")
         local hasFocus = focused == self
-        local native, titleColor = Theme.Paint("Window", self, w, h, { focus = hasFocus })
+        local native, titleColor
+        if self._paintFrame then
+            native = true
+            local ok, err = pcall(self._paintFrame, self, w, h)
+            if not ok then ErrorNoHalt("[OGP UI] the frame of '" .. tostring(self._id) .. "' failed: " .. tostring(err) .. "\n") end
+        else
+            native, titleColor = Theme.Paint("Window", self, w, h, { focus = hasFocus })
+        end
         if not native then
             draw.RoundedBox(radius, 2, 3, w, h, Theme.Color("shadow"))
             Draw.Box(0, 0, w, h, "background", "border")
@@ -501,7 +513,10 @@ Components.Register("Window", {
             local x, y = self:LocalCursorPos()
             local over = self:IsHovered() and x >= cx and x < cx + cw and y >= cy and y < cy + ch
             local down = over and input.IsMouseDown(MOUSE_LEFT)
-            if not Theme.Paint("WindowClose", self, cw, ch, { hovered = over, down = down }, cx, cy) then
+            if self._paintClose then
+                local ok, err = pcall(self._paintClose, self, cx, cy, cw, ch, over, down)
+                if not ok then ErrorNoHalt("[OGP UI] the close button of '" .. tostring(self._id) .. "' failed: " .. tostring(err) .. "\n") end
+            elseif not Theme.Paint("WindowClose", self, cw, ch, { hovered = over, down = down }, cx, cy) then
                 if over then draw.RoundedBox(radius, cx + 1, cy + 1, cw - 2, ch - 2, Theme.Color("danger")) end
                 Draw.Text("x", "fontTitle", cx + cw / 2, cy + ch / 2, over and "accentText" or "textMuted", TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
             end

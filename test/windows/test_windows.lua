@@ -935,4 +935,24 @@ return function(T, Mock, root, coreRoot)
         client.env._vguiFlush()
         T.truthy(padded:GetContent():GetWide() < 400, "by default the theme's padding is kept")
     end)
+    T.test("a window can draw its own frame and close button, whatever the theme, and one that fails is reported", function()
+        local _, client, UI = setup()
+        local frames, closes = 0, 0
+        local window = UI.Windows.Create("demo.framed", {
+            title = "Framed", width = 300, height = 200,
+            PaintFrame = function(w, width, height) frames = frames + 1; T.eq(width, 300) end,
+            PaintClose = function(w, x, y, cw, ch, hovered) closes = closes + 1; T.truthy(cw > 0 and ch > 0) end,
+        })
+        window:Open()
+        for _, theme in ipairs(UI.Themes.List(true)) do
+            UI.Theme.SetActive(theme.id)
+            window:Paint(window:GetSize())
+        end
+        T.eq(frames, #UI.Themes.List(true), "the window's own frame, on every theme")
+        T.eq(closes, frames)
+        local broken = UI.Windows.Create("demo.broken2", { title = "x", width = 300, height = 200, PaintFrame = function() error("frame boom") end })
+        broken:Open()
+        broken:Paint(broken:GetSize())
+        T.contains(client:Text(), "frame boom")
+    end)
 end
