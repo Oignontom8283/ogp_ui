@@ -230,7 +230,7 @@ return function(T, Mock, root, coreRoot)
         }
         T.truthy(world:IsOpen())
         client:ClearDrawn()
-        env.hook.Run("PostDrawTranslucentRenderables", false, false)
+        env.hook.Run("PostDrawOpaqueRenderables", false, false)
         T.eq(drawnWorld(client), 1)
         local at = client.drawn[#client.drawn][3]
         T.eq(at.pos.z, 10)
@@ -238,16 +238,16 @@ return function(T, Mock, root, coreRoot)
         T.eq(env.cam.__in3d2d, nil, "the 3D drawing is ended")
 
         client:ClearDrawn()
-        env.hook.Run("PostDrawTranslucentRenderables", false, true)
+        env.hook.Run("PostDrawOpaqueRenderables", false, true)
         T.eq(drawnWorld(client), 0, "not in the skybox pass")
 
         ent.pos = env.Vector(5000, 0, 0)
-        env.hook.Run("PostDrawTranslucentRenderables", false, false)
+        env.hook.Run("PostDrawOpaqueRenderables", false, false)
         T.eq(drawnWorld(client), 0, "too far")
 
         world:Remove()
         ent.pos = env.Vector(50, 0, 0)
-        env.hook.Run("PostDrawTranslucentRenderables", false, false)
+        env.hook.Run("PostDrawOpaqueRenderables", false, false)
         T.eq(drawnWorld(client), 0, "removed")
     end)
 
@@ -256,11 +256,11 @@ return function(T, Mock, root, coreRoot)
         local world = UI.World{ id = "demo.world", at = function() return env.Vector(10, 0, 0), env.Angle(0, 90, 0) end, size = { 100, 50 },
             UI.Label{ "Sign" } }
         client:ClearDrawn()
-        env.hook.Run("PostDrawTranslucentRenderables", false, false)
+        env.hook.Run("PostDrawOpaqueRenderables", false, false)
         T.eq(drawnWorld(client), 1)
         world:Close()
         client:ClearDrawn()
-        env.hook.Run("PostDrawTranslucentRenderables", false, false)
+        env.hook.Run("PostDrawOpaqueRenderables", false, false)
         T.eq(drawnWorld(client), 0)
         T.raises(function() UI.World{ id = "demo.bad", size = { 1, 1 } } end, "entity")
         T.raises(function() UI.World{ id = "demo.bad", at = function() end } end, "size")
@@ -284,7 +284,7 @@ return function(T, Mock, root, coreRoot)
         return UI.World(def)
     end
 
-    local function frame(env) env.hook.Run("PostDrawTranslucentRenderables", false, false) end
+    local function frame(env) env.hook.Run("PostDrawOpaqueRenderables", false, false) end
 
     T.test("the player points at a world surface: a cursor follows the aim, and only while it is on the surface and near", function()
         local _, client, UI, env = setup()

@@ -441,7 +441,7 @@ function UI.World(args)
 
     local hookName = "OGPUI.World." .. self.id
     self.remove = function()
-        hook.Remove("PostDrawTranslucentRenderables", hookName)
+        hook.Remove("PostDrawOpaqueRenderables", hookName)
         hook.Remove("KeyPress", hookName)
         hook.Remove("KeyRelease", hookName)
     end
@@ -454,8 +454,11 @@ function UI.World(args)
             if released == key and IsFirstTimePredicted() then self:_Release(MOUSE_LEFT) end
         end)
     end
-    hook.Add("PostDrawTranslucentRenderables", hookName, function(_, skybox)
-        if skybox or not self.open or not IsValid(self.panel) then return end
+    -- Drawn with the opaque things, not after the translucent ones: what is see-through in the world (the beam of the physics gun, glass,
+    -- smoke) does not write depth, so a surface drawn after it would be painted over it even where it is in front of the surface. Drawn
+    -- before them, the surface writes its depth and the translucent things are drawn over it or behind it as they should be.
+    hook.Add("PostDrawOpaqueRenderables", hookName, function(depth, skybox)
+        if depth or skybox or not self.open or not IsValid(self.panel) then return end
         if self.visible and self.visible() ~= true then return end
         local pos, ang
         if self.at then
