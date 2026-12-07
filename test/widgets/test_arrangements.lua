@@ -3,13 +3,16 @@ return function(T, Mock, root, coreRoot)
 
     -- A server and clients who join it; `group` is the group of the first player, set before the game starts (the server asks what
     -- they may do when they are ready).
-    local function setup(group)
+    -- rank: the OGP rank of alice ("admin" has the permission ogp_ui.arrangement, "superadmin" inherits from it), or nil
+    local function setup(rank)
         local world = Mock.NewWorld(coreRoot)
         world:AddAddon(root, "ogp_ui")
         local server = world:NewServer()
         server:Boot()
+        server.env.OGP.Ranks.Create("admin", { permissions = { "ogp_ui.arrangement" } })
+        server.env.OGP.Ranks.Create("superadmin", { inherits = "admin" })
         local client = world:NewClient("alice")
-        client.localPlayer.group = group
+        if rank then server.env.OGP.Permissions.SetRank(client.localPlayer, rank) end
         client:Boot()
         return world, server, client, client.env.OGP.UI, client.env
     end
@@ -388,13 +391,13 @@ return function(T, Mock, root, coreRoot)
         T.eq(texts(hover(env, "Layouts")), "Two|-|Save the widgets as...|Loaded at the start|Delete")
     end)
 
-    T.test("for everyone: the sub menu is there for a player who has the right (admins), asks before acting, and is not there for the others", function()
+    T.test("for everyone: the sub menu is there for a player who has the right (their rank gives it), asks before acting, and is not there for the others", function()
         local world, server, client, UI, env = setup("admin")
         widgetsOf(UI)
         client:Frame()
         world:Flush()
         local everyone = hover(env, "For everyone")
-        T.truthy(everyone, "alice is an admin: the right is for admins")
+        T.truthy(everyone, "alice's rank gives the right")
         T.eq(texts(everyone), "Save these widgets for all players|Remove the layout of the server")
         T.eq(everyone.options[2].enabled, false, "nothing to remove yet")
 
@@ -424,12 +427,12 @@ return function(T, Mock, root, coreRoot)
     end)
 
     T.test("the menu knows when the rank of a player changes: the server is asked again each time the context menu opens", function()
-        local world, _, client, UI, env = setup(nil)
+        local world, server, client, UI, env = setup(nil)
         widgetsOf(UI)
         client:Frame()
         world:Flush()
         T.eq(option(menuOf(env), "For everyone"), nil)
-        client.localPlayer.group = "admin" -- promoted while playing
+        server.env.OGP.Permissions.SetRank(client.localPlayer, "admin") -- promoted while playing
         world.time = world.time + 2
         client:CreateContextMenu()
         client:PressContextKey() -- the context menu opens: the question goes to the server
@@ -439,8 +442,9 @@ return function(T, Mock, root, coreRoot)
         T.truthy(option(menuOf(env), "For everyone"), "the menu has it now")
     end)
 
-    T.test("the rights come from OGP.Permissions: the admin mod of DarkRP can give them to anyone", function()
+    T.test("the rights come from OGP.Permissions: with permissions_source = cami the admin mod of DarkRP can give them to anyone", function()
         local world, server, _, _, _ = setup(nil)
+        server.env.OGP.Permissions.Config.permissions_source = "cami"
         local seen = {}
         server.env.CAMI = {
             RegisterPrivilege = function(p) seen[#seen + 1] = p.Name end,

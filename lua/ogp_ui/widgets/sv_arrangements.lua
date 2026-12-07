@@ -1,4 +1,4 @@
--- The arrangement of the server: the HUD as a player who has the right (OGP.Permissions, which asks DarkRP's admin layer) arranged it
+-- The arrangement of the server: the HUD as a player who has the right (OGP.Permissions) arranged it
 -- and kept for everyone. It is a file (garrysmod/data/ogp_ui/arrangement.json), sent to every player who joins and again when it changes.
 -- A player who has no arrangement of their own gets it, over what the addons gave their widgets; the button that resets the HUD goes back to it.
 
@@ -14,7 +14,7 @@ util.AddNetworkString("ogp_ui_arrangement_save")   -- client to server: a new on
 util.AddNetworkString("ogp_ui_arrangement_ask")    -- client to server: may I? (asked again when the window opens: an admin mod can answer late)
 util.AddNetworkString("ogp_ui_arrangement_result") -- server to client: what happened
 
--- admins have it unless the admin mod of the server says otherwise (it is a right of CAMI, so it can be given and taken like the others)
+-- a rank of OGP gives it, or OGP gives it to one player (with permissions_source = cami, an admin mod decides: admins by default)
 OGP.Permissions.Register("ogp_ui.arrangement", { description = "Save the arrangement of the widgets that every player gets", min = "admin" })
 
 local current -- the arrangement, nil if there is none
