@@ -24,6 +24,7 @@ local suites = {
     "mouse/test_mouse",
     "declare/test_declare",
     "declare/test_surfaces",
+    "declare/test_dialogs",
 }
 
 for _, name in ipairs(suites) do
