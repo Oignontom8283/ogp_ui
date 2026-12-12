@@ -15,7 +15,7 @@ OGP.Addon.Declare({
     id = "ogp_ui",
     name = "OGP UI",
     description = "Themeable user interface for OGP addons: components, windows and widgets that all take their look from the server's theme.",
-    version = "0.1.0",
+    version = "0.2.0",
     requires = { ogp_core = ">=0.10" },
 })
 
